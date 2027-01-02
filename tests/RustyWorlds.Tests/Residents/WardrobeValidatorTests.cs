@@ -323,4 +323,151 @@ public sealed class WardrobeValidatorTests
         Assert.Contains(wrongReport.Errors, e => e.Message.Contains("does not fit face 'm_young'", StringComparison.Ordinal)
             && e.Message.Contains("expected 'wheat'", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Whole_body_layout_validates_without_sub_piece_delegates_and_checks_far_cut_model()
+    {
+        WardrobeCatalog catalog = TestWardrobeFixture.CreateCatalog(includeAncestriesAndTraits: false);
+        WardrobeAssetLayout layout = WardrobeAssetLayout.WholeBody(
+            cutModel: cut => $"people/{cut}.glb",
+            farCutModel: cut => $"people/{cut}-far.glb");
+
+        PlacePeopleSpec place = new(
+            Place: "whole-body-town",
+            Seed: 19,
+            People: "harbour",
+            Guard: new PlaceGuardSpec("harbour_watch", "navy"),
+            Named:
+            [
+                new PlaceResidentSpec("wb-1", "clerk", Name: "Alden Hale", Frame: "m", Face: "m_young", Hair: "short", Cut: "coat_m", Hat: "brim_m", Beard: "full"),
+                new PlaceResidentSpec("wb-2", "gate_watch", Name: "Clara Reed", Frame: "f", Face: "f_young", Hair: "bob", Cut: "sentry_f"),
+            ]);
+
+        HashSet<string> shippedWholeBody = new(StringComparer.Ordinal);
+        foreach (string cutId in catalog.Cuts.Keys)
+        {
+            shippedWholeBody.Add($"people/{cutId}.glb");
+            shippedWholeBody.Add($"people/{cutId}-far.glb");
+        }
+
+        // Only whole-body near/far GLBs exist; no sub-piece models or separate textures exist.
+        ValidationReport clean = WardrobeValidator.ValidateAll(catalog, [place], layout, shippedWholeBody.Contains);
+        Assert.True(clean.IsValid, string.Join(Environment.NewLine, clean.Errors.Select(e => $"{e.Scope}: {e.Message}")));
+        Assert.Empty(clean.Warnings);
+
+        // Missing a FarCutModel asset is caught cleanly as a cut error.
+        shippedWholeBody.Remove("people/coat_m-far.glb");
+        ValidationReport missingFar = WardrobeValidator.ValidateAll(catalog, [place], layout, shippedWholeBody.Contains);
+        Assert.False(missingFar.IsValid);
+        Assert.Contains(missingFar.Errors, e => e.Scope == "cut:coat_m" && e.Message.Contains("people/coat_m-far.glb", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Catalog_validation_warns_when_custom_frames_lack_given_by_frame_and_clears_when_supplied()
+    {
+        WardrobeCatalog baseCatalog = TestWardrobeFixture.CreateCatalog(includeAncestriesAndTraits: false);
+        WardrobeAssetLayout layout = WardrobeAssetLayout.WholeBody(cut => $"people/{cut}.glb");
+
+        // Rename standard "m"/"f" frames to custom keys "tall-man"/"tall-woman".
+        static string RemapFrame(string frame) => frame == "m" ? "tall-man" : "tall-woman";
+
+        WardrobeCatalog customFrameCatalog = baseCatalog with
+        {
+            Frames = baseCatalog.Frames.ToDictionary(kv => RemapFrame(kv.Key), kv => kv.Value, StringComparer.Ordinal),
+            Faces = baseCatalog.Faces.ToDictionary(kv => kv.Key, kv => kv.Value with { Frame = RemapFrame(kv.Value.Frame) }, StringComparer.Ordinal),
+            Cuts = baseCatalog.Cuts.ToDictionary(kv => kv.Key, kv => kv.Value with { Frame = RemapFrame(kv.Value.Frame) }, StringComparer.Ordinal),
+            Hats = baseCatalog.Hats.ToDictionary(kv => kv.Key, kv => kv.Value with { Frame = RemapFrame(kv.Value.Frame) }, StringComparer.Ordinal),
+            Trades = baseCatalog.Trades.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value with
+                {
+                    RoleSlotsByFrame = kv.Value.RoleSlotsByFrame.ToDictionary(
+                        rf => RemapFrame(rf.Key),
+                        rf => rf.Value,
+                        StringComparer.Ordinal),
+                    Frames = kv.Value.Frames?.Select(RemapFrame).ToArray(),
+                },
+                StringComparer.Ordinal),
+        };
+
+        // 1. Neither pool defines GivenByFrame -> catalog stays valid, but warnings fire for every (pool, customFrame).
+        ValidationReport missingAll = WardrobeValidator.ValidateAll(customFrameCatalog, [], layout, _ => true);
+        Assert.True(missingAll.IsValid, string.Join(Environment.NewLine, missingAll.Errors.Select(e => $"{e.Scope}: {e.Message}")));
+        Assert.Equal(4, missingAll.Warnings.Count());
+        Assert.Contains(missingAll.Warnings, w => w.Scope == "names:default" && w.Message.Contains("tall-man", StringComparison.Ordinal) && w.Message.Contains("GivenByFrame", StringComparison.Ordinal));
+        Assert.Contains(missingAll.Warnings, w => w.Scope == "names:default" && w.Message.Contains("tall-woman", StringComparison.Ordinal) && w.Message.Contains("GivenByFrame", StringComparison.Ordinal));
+        Assert.Contains(missingAll.Warnings, w => w.Scope == "names:highland" && w.Message.Contains("tall-man", StringComparison.Ordinal));
+        Assert.Contains(missingAll.Warnings, w => w.Scope == "names:highland" && w.Message.Contains("tall-woman", StringComparison.Ordinal));
+
+        // 2. Partial GivenByFrame (only tall-man on default, full on highland) -> warns only for missing tall-woman on default.
+        WardrobeCatalog partial = customFrameCatalog with
+        {
+            Names = new Dictionary<string, NamePoolSpec>(StringComparer.Ordinal)
+            {
+                ["default"] = customFrameCatalog.Names["default"] with
+                {
+                    GivenByFrame = new Dictionary<string, string[]>(StringComparer.Ordinal)
+                    {
+                        ["tall-man"] = customFrameCatalog.Names["default"].MaleGiven,
+                    },
+                },
+                ["highland"] = customFrameCatalog.Names["highland"] with
+                {
+                    GivenByFrame = new Dictionary<string, string[]>(StringComparer.Ordinal)
+                    {
+                        ["tall-man"] = customFrameCatalog.Names["highland"].MaleGiven,
+                        ["tall-woman"] = customFrameCatalog.Names["highland"].FemaleGiven,
+                    },
+                },
+            },
+        };
+        ValidationReport partialReport = WardrobeValidator.ValidateAll(partial, [], layout, _ => true);
+        Assert.True(partialReport.IsValid);
+        ValidationIssue onlyWarning = Assert.Single(partialReport.Warnings);
+        Assert.Equal("names:default", onlyWarning.Scope);
+        Assert.Contains("tall-woman", onlyWarning.Message, StringComparison.Ordinal);
+
+        // 3. Complete GivenByFrame on every pool -> zero warnings.
+        WardrobeCatalog complete = customFrameCatalog with
+        {
+            Names = customFrameCatalog.Names.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value with
+                {
+                    GivenByFrame = new Dictionary<string, string[]>(StringComparer.Ordinal)
+                    {
+                        ["tall-man"] = kv.Value.MaleGiven,
+                        ["tall-woman"] = kv.Value.FemaleGiven,
+                    },
+                },
+                StringComparer.Ordinal),
+        };
+        ValidationReport cleanReport = WardrobeValidator.ValidateAll(complete, [], layout, _ => true);
+        Assert.True(cleanReport.IsValid);
+        Assert.Empty(cleanReport.Warnings);
+
+        // 4. Case-insensitive standard frame keys ("M"/"F") do not emit custom-frame warnings.
+        static string UpperFrame(string frame) => frame.ToUpperInvariant();
+        WardrobeCatalog upperStandard = baseCatalog with
+        {
+            Frames = baseCatalog.Frames.ToDictionary(kv => UpperFrame(kv.Key), kv => kv.Value, StringComparer.Ordinal),
+            Faces = baseCatalog.Faces.ToDictionary(kv => kv.Key, kv => kv.Value with { Frame = UpperFrame(kv.Value.Frame) }, StringComparer.Ordinal),
+            Cuts = baseCatalog.Cuts.ToDictionary(kv => kv.Key, kv => kv.Value with { Frame = UpperFrame(kv.Value.Frame) }, StringComparer.Ordinal),
+            Hats = baseCatalog.Hats.ToDictionary(kv => kv.Key, kv => kv.Value with { Frame = UpperFrame(kv.Value.Frame) }, StringComparer.Ordinal),
+            Trades = baseCatalog.Trades.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value with
+                {
+                    RoleSlotsByFrame = kv.Value.RoleSlotsByFrame.ToDictionary(
+                        rf => UpperFrame(rf.Key),
+                        rf => rf.Value,
+                        StringComparer.Ordinal),
+                    Frames = kv.Value.Frames?.Select(UpperFrame).ToArray(),
+                },
+                StringComparer.Ordinal),
+        };
+        ValidationReport upperReport = WardrobeValidator.ValidateAll(upperStandard, [], layout, _ => true);
+        Assert.True(upperReport.IsValid);
+        Assert.Empty(upperReport.Warnings);
+    }
 }

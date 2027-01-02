@@ -60,12 +60,20 @@ public static class WorkplaceMatcher
     /// <param name="catalog">Wardrobe catalog containing trade definitions.</param>
     /// <param name="buildings">Buildings available in the town.</param>
     /// <param name="goodsByKey">Mapping from trade <see cref="TradeRecipe.WorkplaceGood"/> keys to town <see cref="GoodFor"/> values.</param>
+    /// <param name="requirePreferredBuildingKind">
+    /// When <see langword="true"/>, any trade specifying non-empty <see cref="TradeRecipe.PreferredBuildingKinds"/>
+    /// only matches buildings whose <see cref="Building.Kind"/> is listed in <see cref="TradeRecipe.PreferredBuildingKinds"/>,
+    /// reporting <see cref="UnplacedWorker"/> rather than falling back to other building kinds that offer the same good.
+    /// Trades with empty or <see langword="null"/> <see cref="TradeRecipe.PreferredBuildingKinds"/> continue matching any building
+    /// offering <see cref="TradeRecipe.WorkplaceGood"/>.
+    /// </param>
     /// <returns>A <see cref="WorkplaceReport"/> listing all assigned and unplaced workers.</returns>
     public static WorkplaceReport Match(
         IReadOnlyList<DrawnPerson> people,
         WardrobeCatalog catalog,
         IReadOnlyList<Building> buildings,
-        IReadOnlyDictionary<string, GoodFor> goodsByKey)
+        IReadOnlyDictionary<string, GoodFor> goodsByKey,
+        bool requirePreferredBuildingKind = false)
     {
         ArgumentNullException.ThrowIfNull(people);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -95,17 +103,26 @@ public static class WorkplaceMatcher
                 continue;
             }
 
+            bool restrictToPreferredKinds = requirePreferredBuildingKind && trade.PreferredBuildingKinds is { Length: > 0 };
+            bool anyOfferingGood = false;
             List<Building> matching = [];
             for (int i = 0; i < buildings.Count; i++)
             {
-                if (buildings[i].RoomFor(good) > 0)
-                    matching.Add(buildings[i]);
+                Building b = buildings[i];
+                if (b.RoomFor(good) <= 0)
+                    continue;
+                anyOfferingGood = true;
+                if (restrictToPreferredKinds && !IsPreferredKind(b.Kind, trade.PreferredBuildingKinds!))
+                    continue;
+                matching.Add(b);
             }
 
             if (matching.Count == 0)
             {
-                unplaced.Add(new UnplacedWorker(person.Id, person.Name, person.Trade, trade.WorkplaceGood,
-                    $"Town has no building or open-air post offering '{trade.WorkplaceGood}' ({good})."));
+                string reason = restrictToPreferredKinds && anyOfferingGood
+                    ? $"Town has no building of preferred kind ({string.Join(", ", trade.PreferredBuildingKinds!)}) offering '{trade.WorkplaceGood}' ({good})."
+                    : $"Town has no building or open-air post offering '{trade.WorkplaceGood}' ({good}).";
+                unplaced.Add(new UnplacedWorker(person.Id, person.Name, person.Trade, trade.WorkplaceGood, reason));
                 continue;
             }
 
@@ -168,6 +185,16 @@ public static class WorkplaceMatcher
         }
 
         return best;
+    }
+
+    private static bool IsPreferredKind(string buildingKind, string[] preferredKinds)
+    {
+        for (int i = 0; i < preferredKinds.Length; i++)
+        {
+            if (buildingKind.Equals(preferredKinds[i], StringComparison.Ordinal))
+                return true;
+        }
+        return false;
     }
 
     private static int RankBuildingKind(string buildingKind, string? homeKind, string[]? preferredKinds)
