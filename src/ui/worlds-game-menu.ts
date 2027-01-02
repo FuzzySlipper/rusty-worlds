@@ -205,6 +205,8 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
   let confirmState: ConfirmRequest | null = null;
   const activeCyclers: Cycler[] = [];
   const activeSteppers: Stepper[] = [];
+  const activeSliderCleanups: (() => void)[] = [];
+  const sliderSteppers = new WeakMap<HTMLElement, (dir: -1 | 1) => void>();
 
   const el = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
@@ -237,6 +239,9 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
   backBtn.type = 'button';
   backBtn.textContent = 'Back';
   backBtn.setAttribute('data-tooltip', 'Return to previous view (Escape)');
+
+  const divider = el('div', 'worlds-ornament-divider', frame);
+  divider.setAttribute('aria-hidden', 'true');
 
   const tabsRow = el('div', 'worlds-game-menu__tabs', frame);
   tabsRow.setAttribute('role', 'tablist');
@@ -272,9 +277,19 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
   const tooltips = mountTooltips(overlay);
   const scrollbar: Scrollbar = mountScrollbar(body);
 
+  const unsubscribeSliderInput = options.input?.subscribe((observation) => {
+    const fact = observation.fact;
+    if (fact.kind !== 'controller-button' || fact.edge !== 'pressed') return;
+    if (fact.button !== 'button-14' && fact.button !== 'button-15') return;
+    const active = doc.activeElement as HTMLElement | null;
+    if (!active) return;
+    sliderSteppers.get(active)?.(fact.button === 'button-14' ? -1 : 1);
+  });
+
   const disposeControls = (): void => {
     while (activeCyclers.length > 0) activeCyclers.pop()!.dispose();
     while (activeSteppers.length > 0) activeSteppers.pop()!.dispose();
+    while (activeSliderCleanups.length > 0) activeSliderCleanups.pop()!();
   };
 
   const closeConfirm = (): void => {
@@ -307,7 +322,7 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
     render();
     body.scrollTop = 0;
     scrollbar.update();
-    const first = body.querySelector?.('button:not(:disabled), input:not(:disabled), select:not(:disabled)') as HTMLElement | null;
+    const first = body.querySelector?.('button:not(:disabled), input:not(:disabled), select:not(:disabled), [role="slider"]:not([aria-disabled="true"])') as HTMLElement | null;
     first?.focus?.({ preventScroll: true });
   };
 
@@ -533,27 +548,146 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
         const controlBox = el('div', 'worlds-game-menu__setting-control', row);
 
         if (item.kind === 'range') {
-          const input = el('input', 'worlds-game-menu__range', controlBox);
-          input.type = 'range';
-          input.min = String(item.min);
-          input.max = String(item.max);
-          input.step = String(item.step);
-          input.value = String(item.value);
-          input.disabled = disabled;
-          input.setAttribute('aria-label', item.label);
-          if (tooltipText) input.setAttribute('data-tooltip', tooltipText);
-          const readout = el('span', 'worlds-game-menu__range-value', controlBox);
+          const min = Number.isFinite(item.min) ? item.min : 0;
+          const max = Math.max(min, Number.isFinite(item.max) ? item.max : 100);
+          const step = Number.isFinite(item.step) && item.step > 0 ? item.step : 1;
+          const pageStep = Math.max(step, Math.ceil(((max - min) / 10) / step) * step);
           const fmt = item.format ?? ((v: number) => String(v));
-          readout.textContent = fmt(item.value);
-          input.addEventListener('input', () => {
-            const v = Number(input.value);
-            readout.textContent = fmt(v);
-            item.onChange(v, false);
+          const snap = (raw: number): number => {
+            const clamped = Math.min(max, Math.max(min, raw));
+            const snapped = min + Math.round((clamped - min) / step) * step;
+            const bounded = Math.min(max, Math.max(min, snapped));
+            const cleaned = Number(bounded.toFixed(9));
+            return Object.is(cleaned, -0) ? 0 : cleaned;
+          };
+
+          let currentValue = snap(item.value);
+          let dragging = false;
+          let dragPointerId = -1;
+          let dragChanged = false;
+
+          const slider = el('div', disabled ? 'worlds-game-menu__range worlds-slider is-disabled' : 'worlds-game-menu__range worlds-slider', controlBox);
+          slider.setAttribute('role', 'slider');
+          slider.tabIndex = 0;
+          slider.setAttribute('tabindex', '0');
+          slider.setAttribute('aria-label', item.label);
+          slider.setAttribute('aria-valuemin', String(min));
+          slider.setAttribute('aria-valuemax', String(max));
+          if (disabled) slider.setAttribute('aria-disabled', 'true');
+          if (tooltipText) slider.setAttribute('data-tooltip', tooltipText);
+
+          const track = el('div', 'worlds-slider__track', slider);
+          const fill = el('div', 'worlds-slider__fill', track);
+          const thumb = el('div', 'worlds-slider__thumb', track);
+          const readout = el('span', 'worlds-game-menu__range-value', controlBox);
+
+          const syncVisual = (): void => {
+            const pct = max > min ? Math.min(100, Math.max(0, ((currentValue - min) / (max - min)) * 100)) : 0;
+            const pctText = `${pct.toFixed(2)}%`;
+            fill.style.width = pctText;
+            thumb.style.left = pctText;
+            const formatted = fmt(currentValue);
+            readout.textContent = formatted;
+            slider.setAttribute('aria-valuenow', String(currentValue));
+            slider.setAttribute('aria-valuetext', formatted);
+          };
+          syncVisual();
+
+          const applyValue = (nextRaw: number, committed: boolean): boolean => {
+            if (disabled) return false;
+            const next = snap(nextRaw);
+            if (next === currentValue) return false;
+            currentValue = next;
+            syncVisual();
+            item.onChange(currentValue, committed);
+            return true;
+          };
+
+          const valueAtX = (clientX: number): number => {
+            let box = track.getBoundingClientRect();
+            if (box.width <= 0) box = slider.getBoundingClientRect();
+            if (box.width <= 0) return currentValue;
+            const fraction = Math.min(1, Math.max(0, (clientX - box.left) / box.width));
+            return min + fraction * (max - min);
+          };
+
+          const finishDrag = (commit: boolean): void => {
+            if (!dragging) return;
+            const pid = dragPointerId;
+            const hadChange = dragChanged;
+            dragging = false;
+            dragPointerId = -1;
+            dragChanged = false;
+            slider.classList.remove('is-dragging');
+            if (pid >= 0 && (!slider.hasPointerCapture || slider.hasPointerCapture(pid))) {
+              slider.releasePointerCapture?.(pid);
+            }
+            if (commit && hadChange) item.onChange(currentValue, true);
+          };
+
+          slider.addEventListener('pointerdown', (event: PointerEvent) => {
+            if (disabled || event.button !== 0) return;
+            event.preventDefault();
+            slider.focus?.({ preventScroll: true });
+            dragging = true;
+            dragPointerId = event.pointerId;
+            dragChanged = false;
+            slider.classList.add('is-dragging');
+            slider.setPointerCapture?.(event.pointerId);
+            if (applyValue(valueAtX(event.clientX), false)) dragChanged = true;
           });
-          input.addEventListener('change', () => {
-            const v = Number(input.value);
-            readout.textContent = fmt(v);
-            item.onChange(v, true);
+
+          slider.addEventListener('pointermove', (event: PointerEvent) => {
+            if (!dragging || event.pointerId !== dragPointerId) return;
+            if (typeof event.buttons === 'number' && (event.buttons & 1) === 0) {
+              finishDrag(true);
+              return;
+            }
+            if (applyValue(valueAtX(event.clientX), false)) dragChanged = true;
+          });
+
+          slider.addEventListener('pointerup', (event: PointerEvent) => {
+            if (!dragging || event.pointerId !== dragPointerId) return;
+            if (applyValue(valueAtX(event.clientX), false)) dragChanged = true;
+            finishDrag(true);
+          });
+
+          slider.addEventListener('pointercancel', (event: PointerEvent) => {
+            if (!dragging || event.pointerId !== dragPointerId) return;
+            finishDrag(true);
+          });
+
+          slider.addEventListener('lostpointercapture', (event: Event) => {
+            if (!dragging || (event as PointerEvent).pointerId !== dragPointerId) return;
+            finishDrag(true);
+          });
+
+          slider.addEventListener('keydown', (event: KeyboardEvent) => {
+            if (disabled || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+            const key = event.key || event.code;
+            let next: number | null = null;
+            if (key === 'ArrowLeft' || key === 'ArrowDown') next = currentValue - step;
+            else if (key === 'ArrowRight' || key === 'ArrowUp') next = currentValue + step;
+            else if (key === 'PageDown') next = currentValue - pageStep;
+            else if (key === 'PageUp') next = currentValue + pageStep;
+            else if (key === 'Home') next = min;
+            else if (key === 'End') next = max;
+            if (next === null) return;
+            event.preventDefault();
+            event.stopPropagation();
+            applyValue(next, true);
+          });
+
+          sliderSteppers.set(slider, (dir) => {
+            applyValue(currentValue + dir * step, true);
+          });
+
+          const onBlur = (): void => finishDrag(true);
+          view?.addEventListener('blur', onBlur);
+          activeSliderCleanups.push(() => {
+            finishDrag(false);
+            view?.removeEventListener('blur', onBlur);
+            sliderSteppers.delete(slider);
           });
         } else if (item.kind === 'cycler') {
           const cycler = createCycler(item.label, item.options, item.value, (id) => {
@@ -770,7 +904,7 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
         if (node.hidden) continue;
         const tag = node.tagName;
         const tab = node.getAttribute?.('tabindex');
-        const interactive = tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tab === '0';
+        const interactive = tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tab === '0' || node.tabIndex === 0;
         if (interactive && !(node as HTMLButtonElement).disabled && node.getAttribute?.('aria-disabled') !== 'true') {
           out.push(node);
         }
@@ -798,7 +932,11 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
       return;
     }
     if (confirmState !== null || selectList.isOpen()) return;
-    const inAdjustable = target !== null && (target.tagName === 'SELECT' || (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'number'));
+    const inAdjustable = target !== null && (
+      target.tagName === 'SELECT'
+      || target.getAttribute?.('role') === 'slider'
+      || (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'number')
+    );
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
       if (inAdjustable) return;
       if (target !== null && target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'range' && (event.key === 'Home' || event.key === 'End')) {
@@ -852,6 +990,7 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
       close();
       overlay.removeEventListener('keydown', onKeyDown);
       view?.removeEventListener('resize', onResize);
+      unsubscribeSliderInput?.();
       rangeController.dispose();
       selectList.dispose();
       scrollbar.dispose();

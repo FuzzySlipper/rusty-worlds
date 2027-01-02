@@ -26,6 +26,16 @@ test('installWorldsTheme injects --worlds-* tokens, switches presets, contrast, 
   assert.ok(theme.style.textContent.includes('--worlds-accent'));
   assert.ok(theme.style.textContent.includes('--worlds-z-cursor: 200'));
   assert.ok(WORLDS_BASE_CSS.includes('prefers-reduced-motion'));
+  assert.ok(WORLDS_BASE_CSS.includes('.worlds-slider__track'));
+  assert.ok(WORLDS_BASE_CSS.includes('--worlds-slider-fill'));
+  assert.ok(WORLDS_BASE_CSS.includes('.worlds-hotbar.is-compact'));
+  assert.ok(WORLDS_BASE_CSS.includes('.worlds-pack.is-compact-grid'));
+  assert.ok(WORLDS_BASE_CSS.includes('.worlds-pack.no-marks'));
+  assert.ok(WORLDS_BASE_CSS.includes('.ring-bezel'));
+  assert.ok(WORLDS_BASE_CSS.includes('.ring-medallion'));
+  assert.ok(WORLDS_BASE_CSS.includes('.ring-pointer'));
+  assert.ok(WORLDS_BASE_CSS.includes('.worlds-ornament-divider'));
+  assert.ok(WORLDS_BASE_CSS.includes('.worlds-character__portrait'));
   assert.equal(document.documentElement.style.getPropertyValue('--worlds-accent'), WORLDS_PRESET_THEMES.tavern['--worlds-accent']);
   assert.equal(document.documentElement.style.getPropertyValue('--worlds-text-scale'), '1.25');
 

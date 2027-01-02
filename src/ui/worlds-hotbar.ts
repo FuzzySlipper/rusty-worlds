@@ -69,6 +69,8 @@ export interface HotbarOptions {
   readonly cursor?: CursorOverridePort;
   /** Told whenever an internal hotbar drag starts or stops. */
   readonly onDragState?: (dragging: boolean) => void;
+  /** Enables compact uniform square icon sockets (`.is-compact`), hiding inline `.text` on pictured slots. */
+  readonly compactSlots?: boolean;
   readonly labels?: Partial<HotbarLabels>;
 }
 
@@ -148,7 +150,7 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
   };
 
   // While they fill it, it covers the window, so that a click beside it isn't one in the game or on what lies beneath.
-  const element = make('div', 'worlds-hotbar');
+  const element = make('div', options.compactSlots === true ? 'worlds-hotbar is-compact' : 'worlds-hotbar');
   element.setAttribute('role', 'dialog');
   element.hidden = true;
   Object.assign(element.style, { position: 'fixed', inset: '0', pointerEvents: 'none', touchAction: 'none', userSelect: 'none', zIndex: '1' });
@@ -364,7 +366,8 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
             const cd = place.cooldown !== undefined ? Math.min(1, Math.max(0, place.cooldown)) : 0;
             cell.cooldown.hidden = cd <= 0;
             cell.cooldown.style.height = cd > 0 ? `${(cd * 100).toFixed(1)}%` : '';
-            if (place.tooltip) cell.element.setAttribute('data-tooltip', place.tooltip);
+            const autoTooltip = place.tooltip || (place.text ? `${place.label ? `[${place.label}] ` : ''}${place.text}` : '');
+            if (autoTooltip) cell.element.setAttribute('data-tooltip', autoTooltip);
             else cell.element.removeAttribute('data-tooltip');
             const chosen = now.open && now.row === index && now.place === i + 1;
             cell.element.classList.toggle('chosen', chosen);

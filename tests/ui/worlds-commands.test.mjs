@@ -434,3 +434,63 @@ test('releasing an opener key over the unlocked page sends let-go, and arrows / 
   assert.deepEqual(take(), [{ act: 'choose', line: 0, words: 'pack' }]);
   commands.dispose();
 });
+
+test('radial renders ornament hooks, rotates ring-pointer on pointed slice, and nudges SVG wedges on open / count change', () => {
+  const rafQueue = [];
+  let nextRaf = 1;
+  const around = page();
+  around.window.requestAnimationFrame = (fn) => {
+    const id = nextRaf++;
+    rafQueue.push({ id, fn });
+    return id;
+  };
+  around.window.cancelAnimationFrame = (id) => {
+    const idx = rafQueue.findIndex((item) => item.id === id);
+    if (idx >= 0) rafQueue.splice(idx, 1);
+  };
+
+  const commands = mountCommands(around.root, { ask: () => {}, useWedges: true });
+  const ringEl = commands.element.find('ring')[0];
+  const bezel = ringEl.find('ring-bezel')[0];
+  const medallion = ringEl.find('ring-medallion')[0];
+  const pointer = ringEl.find('ring-pointer')[0];
+  const svg = ringEl.find('wedges')[0];
+
+  assert.ok(bezel && medallion && pointer && svg);
+  assert.equal(bezel.style.pointerEvents, 'none');
+  assert.equal(medallion.style.pointerEvents, 'none');
+  assert.equal(pointer.style.pointerEvents, 'none');
+  assert.equal(pointer.hidden, true);
+
+  // Closed -> open triggers Servo repaint nudge and settles on animation frame.
+  commands.show(facts({ pointed: -1 }));
+  assert.equal(pointer.hidden, true);
+  assert.equal(svg.getAttribute('data-paint-rev'), '1');
+  assert.equal(svg.getAttribute('viewBox'), '-100 -100 200 200');
+  assert.equal(svg.style.opacity, '0.999');
+  assert.equal(rafQueue.length, 1);
+
+  rafQueue.shift().fn();
+  assert.equal(svg.style.opacity, '1');
+  assert.equal(svg.style.transform, '');
+
+  // Pointing at slice 1 of 4 rotates pointer to 90deg; pointing at null slice hides it.
+  commands.show(facts({ pointed: 1 }));
+  assert.equal(pointer.hidden, false);
+  assert.equal(pointer.style.transform, 'rotate(90.00deg)');
+  // Same wedge count while already open does not spam extra repaint revs.
+  assert.equal(svg.getAttribute('data-paint-rev'), '1');
+
+  commands.show(facts({ pointed: 2 }));
+  assert.equal(pointer.hidden, true);
+
+  // Changing wedge count triggers another repaint rev.
+  commands.show(facts({ lines: [line('a'), line('b')], pointed: 1 }));
+  assert.equal(svg.getAttribute('data-paint-rev'), '2');
+  assert.equal(pointer.hidden, false);
+  assert.equal(pointer.style.transform, 'rotate(180.00deg)');
+
+  commands.show(null);
+  assert.equal(pointer.hidden, true);
+  commands.dispose();
+});

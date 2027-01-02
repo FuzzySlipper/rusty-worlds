@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mountGameMenu } from '../../local/ui/worlds-game-menu.js';
-import { createDom, makeEvent } from './controls-dom.mjs';
+import { createControllerPort, createDom, makeEvent } from './controls-dom.mjs';
 
 function findAll(node, pred, out = []) {
   if (pred(node)) out.push(node);
@@ -79,7 +79,9 @@ test('mountGameMenu exercises Escape stack, Save/Load confirm defaulting to Canc
   assert.equal(menu.activeSettingsTab(), 'gameplay');
   assert.equal(findAll(menu.element, (n) => n.classList.contains('worlds-cycler')).length, 1);
   assert.equal(findAll(menu.element, (n) => n.classList.contains('worlds-stepper')).length, 1);
-  assert.equal(findAll(menu.element, (n) => n.tagName === 'INPUT' && n.type === 'range').length, 1);
+  assert.equal(findAll(menu.element, (n) => n.tagName === 'INPUT' && n.type === 'range').length, 0);
+  assert.equal(findAll(menu.element, (n) => n.getAttribute?.('role') === 'slider' && n.classList.contains('worlds-game-menu__range')).length, 1);
+  assert.equal(findAll(menu.element, (n) => n.classList.contains('worlds-ornament-divider')).length, 1);
   assert.equal(findAll(menu.element, (n) => n.tagName === 'SELECT').length, 1);
   assert.equal(
     findAll(menu.element, (n) => n.getAttribute?.('data-tooltip') === 'Camera angle').length,
@@ -117,6 +119,121 @@ test('mountGameMenu exercises Escape stack, Save/Load confirm defaulting to Canc
   assert.equal(menu.isOpen(), false);
   assert.ok(events.includes('resume'));
   assert.ok(events.includes('open:false'));
+
+  menu.dispose();
+});
+
+test('custom skinnable range slider handles pointer drag, keyboard keys, controller D-pad, and disabled guards', () => {
+  const { document, body: root } = createDom();
+  const controller = createControllerPort();
+  const changes = [];
+  const menu = mountGameMenu(root, {
+    input: controller,
+    initialState: {
+      settingsTabs: [
+        {
+          id: 'gameplay',
+          label: 'Gameplay',
+          items: [
+            {
+              kind: 'range',
+              id: 'fov',
+              label: 'Field of View',
+              min: 50,
+              max: 110,
+              step: 5,
+              value: 75,
+              format: (v) => `${v}°`,
+              onChange: (v, committed) => changes.push([v, committed]),
+            },
+            {
+              kind: 'range',
+              id: 'locked',
+              label: 'Locked Slider',
+              min: 0,
+              max: 100,
+              step: 10,
+              value: 40,
+              disabled: true,
+              restriction: 'Unavailable in this mode',
+              onChange: (v, committed) => changes.push(['locked', v, committed]),
+            },
+          ],
+        },
+      ],
+    },
+  });
+
+  menu.open('settings', 'gameplay');
+  const sliders = findAll(menu.element, (n) => n.getAttribute?.('role') === 'slider');
+  assert.equal(sliders.length, 2);
+
+  const [slider, lockedSlider] = sliders;
+  const track = findAll(slider, (n) => n.classList.contains('worlds-slider__track'))[0];
+  const fill = findAll(slider, (n) => n.classList.contains('worlds-slider__fill'))[0];
+  const thumb = findAll(slider, (n) => n.classList.contains('worlds-slider__thumb'))[0];
+  assert.ok(track && fill && thumb);
+  assert.equal(slider.getAttribute('aria-label'), 'Field of View');
+  assert.equal(slider.getAttribute('aria-valuemin'), '50');
+  assert.equal(slider.getAttribute('aria-valuemax'), '110');
+  assert.equal(slider.getAttribute('aria-valuenow'), '75');
+  assert.equal(slider.getAttribute('aria-valuetext'), '75°');
+  assert.equal(slider.getAttribute('tabindex'), '0');
+
+  // Pointer click & drag across a 120px track (50..110 -> 0.5 per px, snapped to step 5).
+  track.box = { left: 100, top: 20, width: 120, height: 8, right: 220, bottom: 28 };
+  document._dispatch(slider, makeEvent('pointerdown', { pointerId: 3, button: 0, buttons: 1, clientX: 160, bubbles: true }));
+  assert.equal(slider.captured, 3);
+  assert.equal(slider.getAttribute('aria-valuenow'), '80');
+  assert.equal(fill.style.width, '50.00%');
+  assert.equal(thumb.style.left, '50.00%');
+  assert.deepEqual(changes.splice(0), [[80, false]]);
+
+  document._dispatch(slider, makeEvent('pointermove', { pointerId: 3, buttons: 1, clientX: 200, bubbles: true }));
+  assert.equal(slider.getAttribute('aria-valuenow'), '100');
+  assert.deepEqual(changes.splice(0), [[100, false]]);
+
+  document._dispatch(slider, makeEvent('pointerup', { pointerId: 3, button: 0, buttons: 0, clientX: 200, bubbles: true }));
+  assert.equal(slider.captured, null);
+  assert.deepEqual(changes.splice(0), [[100, true]]);
+
+  // Keyboard navigation commits immediately and never moves focus off the slider.
+  slider.focus();
+  const press = (key) => document._dispatch(slider, makeEvent('keydown', { key, code: key, bubbles: true }));
+  press('ArrowLeft');
+  press('ArrowDown');
+  press('ArrowRight');
+  press('ArrowUp');
+  press('PageDown');
+  press('PageUp');
+  press('Home');
+  press('End');
+  assert.equal(document.activeElement, slider);
+  assert.deepEqual(changes.splice(0), [
+    [95, true],
+    [90, true],
+    [95, true],
+    [100, true],
+    [90, true],
+    [100, true],
+    [50, true],
+    [110, true],
+  ]);
+
+  // Controller D-pad Left/Right steps the focused custom slider.
+  controller.press('button-14');
+  controller.press('button-15');
+  assert.deepEqual(changes.splice(0), [[105, true], [110, true]]);
+
+  // Disabled slider exposes aria-disabled + tooltip and ignores pointer/keyboard edits.
+  assert.equal(lockedSlider.getAttribute('aria-disabled'), 'true');
+  assert.equal(lockedSlider.getAttribute('data-tooltip'), 'Unavailable in this mode');
+  const lockedTrack = findAll(lockedSlider, (n) => n.classList.contains('worlds-slider__track'))[0];
+  lockedTrack.box = { left: 100, top: 20, width: 100, height: 8, right: 200, bottom: 28 };
+  document._dispatch(lockedSlider, makeEvent('pointerdown', { pointerId: 4, button: 0, buttons: 1, clientX: 190, bubbles: true }));
+  document._dispatch(lockedSlider, makeEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true }));
+  assert.equal(lockedSlider.getAttribute('aria-valuenow'), '40');
+  assert.deepEqual(changes, []);
 
   menu.dispose();
 });

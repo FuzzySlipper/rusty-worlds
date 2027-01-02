@@ -162,4 +162,5 @@ test('with a controller the letter they are on is lit, and large ones stay the s
   const first = all('letter')[2];
   it.show(facts({ lines: null, writing: writing({ types: false, row: 1, column: 0, large: true, words: 'x' }) }));
   assert.deepEqual([lit(), all('letter')[2] === first, part('text').value], [['C'], true, 'x']);
+  assert.equal(all('worlds-ornament-divider').length, 1);
 });

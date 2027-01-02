@@ -48,6 +48,10 @@ export interface CharacterFacts {
   readonly name: string;
   readonly subtitle?: string;
   readonly levelText?: string;
+  /** Optional portrait image URL displayed in a framed container beside the identity header. */
+  readonly portrait?: string;
+  /** Accessible alt text for the portrait image (defaults to `name`). */
+  readonly portraitAlt?: string;
   readonly currency?: string;
   readonly weight?: string;
   readonly vitals: readonly CharacterVitalFacts[];
@@ -97,6 +101,11 @@ export function mountCharacter(root: HTMLElement, options: CharacterOptions = {}
 
   const panel = el('div', 'worlds-character__panel', overlay);
   const head = el('header', 'worlds-character__head', panel);
+  const portraitWrap = el('div', 'worlds-character__portrait', head);
+  portraitWrap.hidden = true;
+  const portraitImg = el('img', 'worlds-character__portrait-img', portraitWrap);
+  portraitImg.draggable = false;
+  portraitImg.setAttribute('draggable', 'false');
   const identity = el('div', 'worlds-character__identity', head);
   const nameEl = el('h2', 'worlds-character__name', identity);
   const metaEl = el('p', 'worlds-character__meta', identity);
@@ -109,6 +118,9 @@ export function mountCharacter(root: HTMLElement, options: CharacterOptions = {}
   closeBtn.type = 'button';
   closeBtn.textContent = 'Close';
   closeBtn.addEventListener('click', () => options.onClose?.());
+
+  const divider = el('div', 'worlds-ornament-divider', panel);
+  divider.setAttribute('aria-hidden', 'true');
 
   const body = el('div', 'worlds-character__body', panel);
   const foot = el('footer', 'worlds-character__foot', panel);
@@ -161,6 +173,19 @@ export function mountCharacter(root: HTMLElement, options: CharacterOptions = {}
 
     nameEl.textContent = facts.name;
     metaEl.textContent = [facts.subtitle, facts.levelText].filter(Boolean).join(' · ');
+    if (facts.portrait) {
+      portraitImg.src = facts.portrait;
+      portraitImg.setAttribute('src', facts.portrait);
+      const altText = facts.portraitAlt ?? facts.name;
+      portraitImg.alt = altText;
+      portraitImg.setAttribute('alt', altText);
+      portraitWrap.hidden = false;
+    } else {
+      portraitImg.removeAttribute('src');
+      portraitImg.alt = '';
+      portraitImg.setAttribute('alt', '');
+      portraitWrap.hidden = true;
+    }
     loadEl.textContent = [facts.weight, facts.currency].filter(Boolean).join(' · ');
     hintEl.textContent = facts.keyHint ?? 'Hover or focus any stat for breakdown · Esc: close';
 

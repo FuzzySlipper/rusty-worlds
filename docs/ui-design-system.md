@@ -20,10 +20,19 @@ Worlds UI with **zero TypeScript forks** by:
 2. Passing optional semantic artwork hooks:
    - Custom cursor states via `mountCursor(root, { art })` (`default`, `pointer`,
      `grab`, `grabbing`, `interact`, `talk`, `inspect`, `attack`, `target`,
-     `text`, `disabled`, `invalid`).
+     `text`, `disabled`, `invalid`), using inline SVG (`art.svg`) or raster
+     painted PNG art (`art.imageUrl`), plus dynamic updates via
+     `cursor.setArt(state, art)` or `cursor.setArt(overrides)`.
    - Item pictures via `IPackWords.Picture` / `Pictures.AddressOf`.
-   - Radial slice icons via `mountCommands(root, { renderIcon, useWedges: true })`.
+   - Radial slice icons via `mountCommands(root, { renderIcon, useWedges: true })`
+     and radial ornament layers `.ring-bezel`, `.ring-medallion`, and
+     `.ring-pointer` (driven by `--radial-angle`).
    - Equipment slot silhouettes via `[data-equip-slot="<id>"]`.
+   - Character Sheet framed portrait via `CharacterFacts.portrait` /
+     `portraitAlt` (`.worlds-character__portrait` / `.worlds-character__portrait-img`).
+   - Ornamental header dividers via `.worlds-ornament-divider` beneath the Game
+     Menu, Character Sheet, and Journal headers (replaceable with painted
+     filigree via `background-image` or `--worlds-ornament-divider-image`).
    - Reading surface hooks via `[data-worlds-surface="parchment"]`.
 
 ## 2. Token Architecture (`src/ui/worlds-theme.ts`)
@@ -38,7 +47,9 @@ Worlds UI with **zero TypeScript forks** by:
 | Typography & scale | `--worlds-font-body/display/serif/mono`, `--worlds-text-scale`, `--worlds-font-size-xs/sm/md/lg/xl` | Independent text scaling (`0.8`–`1.6`) |
 | Motion | `--worlds-motion-scale`, `--worlds-motion-fast/normal/slow`, `--worlds-motion-ease` | Zeroed automatically when reduced motion is active |
 | Z-layers | `--worlds-z-hud (10)` → `compass (12)` → `talk (20)` → `panel (30)` → `hotbar (40)` → `radial (50)` → `menu (60)` → `modal (70)` → `loading (80)` → `console (90)` → `tooltip (100)` → `drag-ghost (110)` → `cursor (200)` | Canonical non-colliding stack |
-| Cursor | `--worlds-cursor-size`, `--worlds-cursor-color`, `--worlds-cursor-outline`, `--worlds-cursor-accent`, `--worlds-cursor-danger`, `--worlds-cursor-glow` | Skinned vector cursor styling |
+| Cursor | `--worlds-cursor-size`, `--worlds-cursor-color`, `--worlds-cursor-outline`, `--worlds-cursor-accent`, `--worlds-cursor-danger`, `--worlds-cursor-glow` | Skinned vector & raster PNG cursor styling |
+| Custom slider | `--worlds-slider-width`, `--worlds-slider-height`, `--worlds-slider-track-height`, `--worlds-slider-track`, `--worlds-slider-track-border`, `--worlds-slider-fill`, `--worlds-slider-thumb`, `--worlds-slider-thumb-border`, `--worlds-slider-thumb-size` | Custom-drawn skinnable range slider (`.worlds-slider`, `.worlds-slider__track`, `.worlds-slider__fill`, `.worlds-slider__thumb`) replacing native `<input type="range">` |
+| Sockets & ornaments | `--worlds-hotbar-slot-size`, `--worlds-hotbar-gap`, `--worlds-pack-slot-size`, `--worlds-pack-gap`, `--worlds-portrait-size`, `--worlds-ornament-divider-height`, `--worlds-ornament-divider-image`, `--worlds-ornament-divider-size` | Uniform square hotbar & compact inventory sockets, Character Sheet portrait frame, and header filigree dividers |
 
 Built-in presets proving zero-fork reskinning:
 - `neutral`: Default slate/brass baseline.
@@ -51,8 +62,17 @@ Built-in presets proving zero-fork reskinning:
 - **No image CSS cursors in desktop Servo** (Dagger `#10104`): `worlds-cursor.ts` hides the OS cursor (`cursor: none !important`) and renders a GPU-composited (`translate3d`) cursor layer above everything (`z-index: 200`).
 - **No `:focus-visible` match after scripted focus**: `setWorldsNavigationMode` toggles `.keyed-navigation` and `.controller-navigation` so focus rings always render on keyboard and controller.
 - **No reliable `::backdrop` on modal overlays**: modals render an explicit scrim element (`--worlds-bg-scrim`).
-- **Native form gaps**: settings & screens use the 6 shared controls (`range.ts`, `cycler.ts`, `stepper.ts`, `scrollbar.ts`, `select-list.ts`, `tooltip.ts`).
-- **No native `title` tooltips**: elements expose `data-tooltip` rendered by `mountTooltips`.
+- **Native form gaps**: settings & screens use the 6 shared controls (`range.ts`, `cycler.ts`, `stepper.ts`, `scrollbar.ts`, `select-list.ts`, `tooltip.ts`), and `worlds-game-menu.ts` renders range settings as a custom-drawn ARIA `role="slider"` (`.worlds-slider`) with pointer capture drag, step snapping, and full keyboard + controller support so Servo 0.7.0 never falls back to browser-blue native `<input type="range">` widgets.
+- **Servo zero-move SVG repaint**: `worlds-commands.ts` triggers a lightweight repaint nudge (`viewBox` refresh + `data-paint-rev` + single `requestAnimationFrame` settle) whenever a wedge radial transitions from closed to open or changes wedge count, ensuring wedges paint on frame 1 even with zero pointer movement.
+- **No native `title` tooltips**: elements expose `data-tooltip` rendered by `mountTooltips` (now mounted automatically inside `mountPack`, with rich auto-generated item tooltips on occupied pack cells and hotbar slots).
+
+## 3.5 Opt-In CRPG Presentation Hooks
+
+- **Hotbar uniform square sockets (`worlds-hotbar.ts`)**: `.worlds-hotbar .places` renders fixed uniform square sockets (`--worlds-hotbar-slot-size`, `--worlds-hotbar-gap`) so multi-row hotbars align column-for-column regardless of row length or empty/filled state. Opt into `compactSlots: true` (`.is-compact`) for icon-first sockets that hide inline `.text` on pictured slots while auto-populating `data-tooltip` (`[label] text`).
+- **High-density unnumbered inventory grids (`worlds-pack.ts`)**: opt into `compactGrid: true` (`.is-compact-grid`) for tight square icon sockets (`--worlds-pack-slot-size`) with rarity corner accents and bottom-right stack counts, and `showMarks: false` (`.no-marks`) to suppress numbered column marks. Occupied cells automatically populate rich `data-tooltip` text (`text ×count\nabout`) rendered by the pack's built-in `mountTooltips` instance.
+- **Radial ornament layers (`worlds-commands.ts`)**: `.ring-bezel`, `.ring-medallion`, and `.ring-pointer` (rotated via `--radial-angle` whenever `pointed >= 0`) provide `pointer-events: none` styling hooks for painted astrolabe bezels and central medallions.
+- **Raster painted cursors (`worlds-cursor.ts`)**: `CursorArt.imageUrl` renders a non-draggable `<img>` filling the cursor host alongside existing inline `svg` support; `setArt(state, art)` and `setArt(overrides)` both update live cursor art seamlessly.
+- **Portrait & filigree dividers (`worlds-character.ts`, `worlds-game-menu.ts`, `worlds-journal.ts`)**: supply `CharacterFacts.portrait` / `portraitAlt` to frame a character portrait beside the sheet header, and style `.worlds-ornament-divider` to place painted divider bars beneath panel headers.
 
 ## 4. Adopted Industry RPG UI Standards
 

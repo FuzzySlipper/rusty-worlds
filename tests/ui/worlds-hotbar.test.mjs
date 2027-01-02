@@ -130,3 +130,25 @@ test('back() asks the game to step back only while open', () => {
   hotbar.show(null);
   assert.equal(hotbar.back(), false);
 });
+
+test('compactSlots adds .is-compact and slots auto-populate data-tooltip from label + text', () => {
+  const around = page();
+  const hotbar = mountHotbar(around.root, { ask: () => {}, compactSlots: true });
+  assert.equal(hotbar.element.classList.contains('is-compact'), true);
+
+  hotbar.show(facts({
+    places: [
+      place('sword', { label: '1', text: 'Iron Sword' }),
+      place('bread', { label: '', text: 'Bread' }),
+      place('potion', { label: '3', text: 'Tonic', tooltip: 'Restores 25 health' }),
+      place(null, { label: '4', text: '' }),
+    ],
+  }));
+
+  const slots = hotbar.element.find('place');
+  assert.equal(slots[0].getAttribute('data-tooltip'), '[1] Iron Sword');
+  assert.equal(slots[1].getAttribute('data-tooltip'), 'Bread');
+  assert.equal(slots[2].getAttribute('data-tooltip'), 'Restores 25 health');
+  assert.equal(slots[3].getAttribute('data-tooltip'), null);
+  hotbar.dispose();
+});
