@@ -1,8 +1,5 @@
 using System.Numerics;
 using Crossroads.Bodily;
-using Crossroads.Causeway;
-using Crossroads.Houses;
-using Crossroads.Letter;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Crossroads.Towns;
@@ -98,28 +95,6 @@ public sealed class BodiesTests
                     Assert.True(MathF.Abs(off) < (move == Move.Talk ? .12f : .05f), $"The {name}'s hips are {off:0.00} m from over the ankles ({move}).");
                     Vector3 At(string joint) => pose[Array.FindIndex(joints, one => one.Id == joint)].Model.Translation;
                 }
-            }
-        });
-    }
-
-    /// <summary>The rammer is drawn by itself, so whoever holds it up has to reach it.</summary>
-    [Fact]
-    public void TheGunnerHoldsHisRammerInHisFists()
-    {
-        using EngineTestHost host = Loaded.Host();
-        host.Call(engine =>
-        {
-            MoveTable table = MoveTable.Read();
-            using MotionBank bank = new(engine, table.Bank, MoveTable.ContentPrefix);
-            MotionBankLoadedBody body = bank.OpenBody(table.BodyOf(SmallFight.Gunner.Name)!, loadFar: false);
-            RenderResource mesh = body.Near.Mesh;
-            AnimationJointInfo[] joints = body.Near.Joints.ToArray();
-            JointPose[] pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, table[Move.Raise].Clip, 0, new(default, Quaternion.Identity, Vector3.One))).ToArray();
-            foreach (string knuckle in (string[])["middle_01_l", "middle_01_r"])
-            {
-                Vector3 at = pose[Array.FindIndex(joints, joint => joint.Id == knuckle)].Model.Translation;
-                Assert.Equal(CausewayLook.RammerHigh, at.Y, .08f);
-                Assert.Equal(0, at.Z, .08f);
             }
         });
     }
@@ -298,8 +273,6 @@ public sealed class BodiesTests
         Assert.All(Enumerable.Range(0, TownFolk.Many), number => Assert.NotNull(table.BodyOf(TownFolk.NameOf(number))));
         Assert.All((string[])["guard", "watchman", "keeper", "neighbour", "cousin", "traveller", "folk-1", "folk-4", "raider-12",
             "driver", "guard-2", "gunner", "clerk", "storekeeper", "factor", "baker", "mason", "scout", "cook", "porter", "robber-1", "outlaw-2", "trader-1"], name => Assert.NotNull(table.BodyOf(name)));
-        Assert.All([.. HousesScene.LooksLike.Values, .. HousesScene.Pumpers], name => Assert.NotNull(table.BodyOf(name)));
-        Assert.All([.. LetterMap.Coats.Keys, .. LetterMap.Neighbours.Concat(Helper.Two).Where(static one => one.People == 1).Select(static one => one.Name)], name => Assert.Contains(name, HousesScene.LooksLike.Keys));
         // One sees which of them the guard pays for.
         Assert.NotEqual(table.BodyOf("robber-1"), table.BodyOf("outlaw-1"));
         Assert.All((string[])["wolf-2", "deer-1", "fox", "dog"], name => Assert.Null(table.BodyOf(name)));

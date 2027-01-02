@@ -1,6 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
-using Crossroads.Causeway;
+using System.Text.Json.Serialization;
 using Crossroads.Cubes;
 using Crossroads.Holding;
 using Crossroads.Island;
@@ -59,6 +59,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly UiControlsDebugModule uiControls = new();
     private readonly Pages pages;
     private static readonly Part keys = new("keys"), drawing = new("drawing"), showing = new("the page");
+    private static readonly UiIntent QuitIntent = new("crossroads.quit", "crossroads.quit.v1");
     private readonly Func<bool> step;
     private float stepSeconds;
     // The scene whose overlays there are.
@@ -145,6 +146,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     public ProductUpdateResult Update(ProductUpdate update)
     {
         if (!running || disposed) return ProductUpdateResult.None;
+        if (TryHandleQuit(update.Input)) return ProductUpdateResult.None;
         broken = true;
         ProductUpdateFacts facts = update.Facts;
         using Timings.Update timed = timings.Begin(facts);
@@ -316,6 +318,24 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     }
 
     private static string Capitalize(string word) => word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..];
+
+    public void HandlePausedIntents(ReadOnlySpan<ProductInputEvent> intents)
+    {
+        if (disposed) return;
+        TryHandleQuit(intents);
+    }
+
+    private bool TryHandleQuit(ReadOnlySpan<ProductInputEvent> input)
+    {
+        for (int i = 0; i < input.Length; i++)
+        {
+            if (!QuitIntent.TryRead(input[i], CrossroadsQuitJson.Default.CrossroadsQuitRequest, out _)) continue;
+            if (!broken) stage.Saves.Quit();
+            if (engine.Host.Read().ExitAvailable) engine.Host.RequestExit();
+            return true;
+        }
+        return false;
+    }
 
     public void Pause()
     {
@@ -599,6 +619,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("journal", pages.Journal.Write(values, journal, publishedJournalSaid, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
             ("loading", LoadingPage.Write(values, stage.Loading!, stage.GoesOnBy)),
             ("words", pages.Words.Write(values, textLog, console, hidden: stage.Loading is { IsOpen: true } && !console.IsOpen)),
+            ("vitals", WriteVitals(values)),
             ("open", values.Boolean(covered)),
             // While its places are there to be filled, or the radial/conversation uses 1–8, this row isn't shown.
             ("hotbar", console.IsOpen || stage.View.IsUp || uiControls.IsOpen || rings || talk is not null || quick?.Fills is not null && (open is not null || fills) ? values.Null() : pages.Row.Write(values, stage)),
@@ -606,6 +627,105 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("menuKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Menu, values.String))),
             // Somebody may have opened the console from outside, and the page shows it then.
             ("typing", values.Boolean(console.IsOpen))));
+    }
+
+    private uint WriteVitals(UiValueBuilder builder)
+    {
+        SceneVitals? sceneVitals = stage.Scene.Vitals;
+        double health = sceneVitals?.Health ?? 100d;
+        double maxHealth = sceneVitals?.MaxHealth ?? 100d;
+        bool healthLow = maxHealth > 0d && (health / maxHealth) <= 0.25d;
+
+        SprintStamina bodyStamina = stage.Player.Stamina;
+        double staminaMax = bodyStamina.Maximum;
+        double staminaShare = sceneVitals?.StaminaShare is double sceneShare
+            ? Math.Min(bodyStamina.Share, Math.Clamp(sceneShare, 0d, 1d))
+            : bodyStamina.Share;
+        double staminaVal = Math.Round(staminaShare * staminaMax, 1);
+        bool staminaExhausted = bodyStamina.Exhausted || (sceneVitals?.StaminaExhausted ?? false);
+        bool staminaDraining = bodyStamina.IsDraining;
+        bool staminaLow = staminaExhausted || staminaShare <= 0.25d;
+
+        List<uint> gauges =
+        [
+            builder.Object(
+                ("id", builder.String("health")),
+                ("label", builder.String("Vitality")),
+                ("value", builder.Number(Math.Round(health, 1))),
+                ("max", builder.Number(Math.Round(maxHealth, 1))),
+                ("text", builder.String($"{Math.Round(health)} / {Math.Round(maxHealth)}")),
+                ("tone", builder.String("health")),
+                ("low", builder.Boolean(healthLow)),
+                ("tooltip", builder.String("Health — keep above zero to stay on your feet."))),
+            builder.Object(
+                ("id", builder.String("stamina")),
+                ("label", builder.String("Stamina")),
+                ("value", builder.Number(staminaVal)),
+                ("max", builder.Number(Math.Round(staminaMax, 1))),
+                ("text", builder.String($"{Math.Round(staminaVal)} / {Math.Round(staminaMax)}")),
+                ("tone", builder.String("stamina")),
+                ("low", builder.Boolean(staminaLow)),
+                ("exhausted", builder.Boolean(staminaExhausted)),
+                ("draining", builder.Boolean(staminaDraining)),
+                ("tooltip", builder.String("Spent by sprinting (Shift) and heavy combat strikes."))),
+        ];
+
+        if (sceneVitals?.ExtraGauges is { Count: > 0 } extras)
+        {
+            for (int i = 0; i < extras.Count; i++)
+            {
+                SceneVital g = extras[i];
+                gauges.Add(builder.Object(
+                    ("id", builder.String(g.Id)),
+                    ("label", builder.String(g.Label)),
+                    ("value", builder.Number(g.Value)),
+                    ("max", builder.Number(g.Max)),
+                    ("text", builder.String(g.Text ?? $"{Math.Round(g.Value)} / {Math.Round(g.Max)}")),
+                    ("tone", builder.String(g.Tone)),
+                    ("low", builder.Boolean(g.Low)),
+                    ("exhausted", builder.Boolean(g.Exhausted)),
+                    ("draining", builder.Boolean(g.Draining)),
+                    ("hidden", builder.Boolean(g.Hidden)),
+                    ("tooltip", builder.String(g.Tooltip ?? ""))));
+            }
+        }
+
+        List<uint> effects = [];
+        if (stage.Player.LastStep.Sprinting)
+        {
+            effects.Add(builder.Object(
+                ("id", builder.String("sprinting")),
+                ("label", builder.String("Sprinting")),
+                ("kind", builder.String("buff")),
+                ("tooltip", builder.String("Running at full pace (Shift)."))));
+        }
+        if (bodyStamina.Exhausted)
+        {
+            effects.Add(builder.Object(
+                ("id", builder.String("exhausted")),
+                ("label", builder.String("Exhausted")),
+                ("kind", builder.String("ailment")),
+                ("tooltip", builder.String("Catch your breath until stamina recovers."))));
+        }
+        if (sceneVitals?.Effects is { Count: > 0 } sceneEffects)
+        {
+            for (int i = 0; i < sceneEffects.Count; i++)
+            {
+                SceneVitalEffect ef = sceneEffects[i];
+                effects.Add(builder.Object(
+                    ("id", builder.String(ef.Id)),
+                    ("label", builder.String(ef.Label)),
+                    ("kind", builder.String(ef.Kind)),
+                    ("badge", builder.String(ef.Badge ?? "")),
+                    ("tooltip", builder.String(ef.Tooltip ?? ""))));
+            }
+        }
+
+        return builder.Object(
+            ("portrait", builder.String("product-content/ui-art/portrait-wayfarer.png")),
+            ("caption", builder.String("Wayfarer")),
+            ("gauges", builder.Array(gauges.ToArray())),
+            ("effects", builder.Array(effects.ToArray())));
     }
 
     private DeveloperPage ViewPage() => new("view", "View & lenses", page =>
@@ -713,3 +833,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         return Observe();
     }
 }
+
+internal sealed record CrossroadsQuitRequest;
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(CrossroadsQuitRequest))]
+internal sealed partial class CrossroadsQuitJson : JsonSerializerContext;

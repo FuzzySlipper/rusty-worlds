@@ -98,8 +98,9 @@ public sealed class ConsoleTests
         HashSet<string> typed = [.. lines.Select(line => line.Split(' ')[0])];
         InTheWindowByCalls((host, product, window) =>
         {
+            Assert.Equal(quick[0], Same(Type(host, product, window, lines[0])));
             Assert.Empty(product.Stage.Actions.All.Select(action => action.Name).Concat(Typist.Asides.Select(aside => aside.Form.Split(' ')[0])).Except(typed));
-            for (int i = 0; i < lines.Count; i++) Assert.Equal(quick[i], Same(Type(host, product, window, lines[i])));
+            for (int i = 1; i < lines.Count; i++) Assert.Equal(quick[i], Same(Type(host, product, window, lines[i])));
         });
 
         // What happened is with the next answer in a quick game, and in a window a line that only reads leaves it for the one after.
@@ -167,11 +168,11 @@ public sealed class ConsoleTests
         // While a script plays, the same ends it.
         product.Console.Play(["start village", "wait 5", "wait 5"], new ScriptPace { Until = "start" });
         window.Update(40);
-        product.Stage.Start("room");
+        product.Stage.Start("hands");
         window.Update(5);
         Assert.Null(product.Console.Since(0).Script);
         Assert.Contains(product.Console.Since(0).Entries, entry => entry.Says == "The script ends at line 2, because another scene was begun by hand.");
-        Assert.Equal("room", product.Stage.Name);
+        Assert.Equal("hands", product.Stage.Name);
     });
 
     /// <summary>What was seen and named is still known after a reload, and the line stays where it is.</summary>
@@ -228,7 +229,7 @@ public sealed class ConsoleTests
     [InlineData(4u)]
     public void Where_a_script_ends_does_not_depend_on_the_machine(uint atOnce)
     {
-        string[] script = ["start room", "world runs", "wait step"];
+        string[] script = ["start street", "world runs", "wait step"];
         (string, double) end = default;
         Quick(stage =>
         {
@@ -260,7 +261,7 @@ public sealed class ConsoleTests
         {
             Type(product, window, "world runs");
             window.Update(20);
-            product.Console.Play(["start room", "wait 0.5"], new ScriptPace());
+            product.Console.Play(["start street", "wait 0.5"], new ScriptPace());
             Until(product, window, () => product.Console.Since(0).Script is null);
             // The key that has the world run, and another scene after it.
             product.Console.AtTheLine = false;
@@ -321,7 +322,8 @@ public sealed class ConsoleTests
     [Fact]
     public void Whoever_dies_with_the_line_open_is_told_and_can_begin_again() => InTheWindow((product, window) =>
     {
-        Type(product, window, "start village-mortal");
+        Type(product, window, "start village");
+        Type(product, window, "mortal on");
         long number = product.Console.Type("wait 20");
         window.Update(30);
         Kill();
@@ -332,11 +334,12 @@ public sealed class ConsoleTests
         Assert.Null(Type(product, window, "restart").Refused);
         Assert.Null(Type(product, window, "go north 1").Refused);
 
-        product.Console.Play(["start village-mortal", "wait 20", "go north 2", "wait 1"], new ScriptPace());
+        product.Console.Play(["start village", "mortal on", "wait 20", "go north 2", "wait 1"], new ScriptPace());
+        Until(product, window, () => product.Console.Since(0).Script?.Line == 3);
         window.Update(5);
         Kill();
         Until(product, window, () => product.Console.Since(0).Script?.Rests is not null);
-        Assert.Equal(3, product.Console.Since(0).Script!.Line);
+        Assert.Equal(4, product.Console.Since(0).Script!.Line);
         Assert.Contains(product.Console.Since(0).Entries, entry => entry is { Kind: EntryKind.Script, Wrong: true } && entry.Says.Contains("You are dead."));
 
         void Kill()
@@ -446,7 +449,7 @@ public sealed class ConsoleTests
         using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
-            using Stage stage = new(engine, new PlayerTuning(), "room");
+            using Stage stage = new(engine, new PlayerTuning(), "hands");
             stage.Play.Waits = true;
             stage.Typist = new Typist(stage, "# quick");
             play(stage);

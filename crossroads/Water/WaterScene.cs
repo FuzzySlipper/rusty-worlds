@@ -244,6 +244,36 @@ internal sealed class WaterScene : IScene, IActorMaker<WaterChart, string>, IRos
     public float? SwimVertical => verticalOverride;
     public float? WaterUnder(Vector3 eyes) => eyes.X is >= BasinMinX and <= BasinMaxX && eyes.Z is >= BasinMinZ and <= BasinMaxZ ? SurfaceY : null;
 
+    public SceneVitals Vitals
+    {
+        get
+        {
+            double health = Math.Clamp(HealthNow(), 0d, MaxHealth);
+            AirRead? air = ReadAir();
+            double airVal = air?.Current ?? MaxAirSeconds;
+            bool submerged = lastSwim.AirwaysSubmerged || (air?.Submerged ?? false);
+            bool showAir = submerged || (air?.Showing ?? false) || airVal < MaxAirSeconds - 0.05;
+            List<SceneVital> extra = [];
+            if (showAir)
+            {
+                extra.Add(new("air", "Breath", Math.Round(airVal, 1), MaxAirSeconds, "air", $"{airVal:0.0} s",
+                    Low: airVal <= 4d,
+                    Exhausted: airVal <= 0.05,
+                    Draining: submerged && !waterBreathing && airVal > 0d,
+                    Tooltip: "Remaining breath underwater. Hold Space to surface."));
+            }
+            List<SceneVitalEffect> effects = [];
+            if (waterBreathing) effects.Add(new("water-breathing", "Water Breathing", "buff", Tooltip: "Can breathe freely underwater."));
+            if (submerged && airVal <= 0.05 && !waterBreathing) effects.Add(new("choking", "Choking", "ailment", Tooltip: "Out of air — surface immediately!"));
+            else if (submerged) effects.Add(new("submerged", "Submerged", "need", Tooltip: "Airways below water surface."));
+            return new SceneVitals(
+                Health: Math.Round(health, 1),
+                MaxHealth: MaxHealth,
+                ExtraGauges: extra,
+                Effects: effects);
+        }
+    }
+
     public PlayerTuning Body(PlayerTuning usual) => usual with { SwimTuning = BasinSwim };
 
     public void Look(Vector3 forward) => yaw = Facing.Yaw(forward, yaw);

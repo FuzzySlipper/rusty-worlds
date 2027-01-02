@@ -3,7 +3,8 @@ param(
     [string]$DebugUrl = "http://127.0.0.1:48315",
     [int]$DragIterations = 56,
     [string]$WindowTitle = "Crossroads",
-    [string]$StartScene = "street"
+    [string]$StartScene = "street",
+    [bool]$TestQuit = $true
 )
 
 $ErrorActionPreference = "Stop"
@@ -228,6 +229,7 @@ $CY = $rect.Top + [int]($H / 2)
 
 $VK_ESC = 0x1B; $VK_ENTER = 0x0D; $VK_DOWN = 0x28; $VK_RIGHT = 0x27; $VK_OEM_6 = 0xDD
 $VK_Q = 0x51; $VK_E = 0x45; $VK_I = 0x49; $VK_Y = 0x59; $VK_B = 0x42; $VK_F3 = 0x72
+$VK_W = 0x57; $VK_LSHIFT = 0xA0
 
 $report = [ordered]@{
     window = "${W}x${H}"
@@ -251,10 +253,33 @@ for ($i = 0; $i -lt 3; $i++) {
     else { [Win11UiInput]::ClickAt($CX, $CY, $false); Start-Sleep -Milliseconds 250 }
 }
 
-# 1. Baseline gameplay capture
+# 1. Baseline gameplay capture + Vitals HUD verification
+$vitalsBefore = Ui-Json '(function(){var v=document.querySelector(".worlds-vitals");var img=v?v.querySelector(".worlds-vitals__portrait-img"):null;var st=v?v.querySelector("[data-gauge-id=\"stamina\"] .worlds-vitals__track"):null;var hp=v?v.querySelector("[data-gauge-id=\"health\"] .worlds-vitals__track"):null;return JSON.stringify({visible:!!(v&&!v.hidden),portraitW:img?img.naturalWidth:0,gauges:v?v.querySelectorAll(".worlds-vitals__gauge").length:0,hp:hp?Number(hp.getAttribute("aria-valuenow")):-1,stamina:st?Number(st.getAttribute("aria-valuenow")):-1});})()'
+$report.checks["vitalsHudVisible"] = ($null -ne $vitalsBefore -and $vitalsBefore.visible)
+$report.checks["vitalsPortraitLoaded"] = ($null -ne $vitalsBefore -and $vitalsBefore.portraitW -gt 0)
+$report.checks["vitalsGaugesPresent"] = ($null -ne $vitalsBefore -and $vitalsBefore.gauges -ge 2)
+$report.checks["staminaBefore"] = if ($vitalsBefore) { $vitalsBefore.stamina } else { -1 }
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-00-gameplay.png"))
 $report.cursorStates["gameplay"] = [Win11UiInput]::IsOsCursorShowing()
-$report.steps += "Baseline gameplay captured"
+$report.steps += "Baseline gameplay & Vitals HUD captured"
+
+# 1b. Hold Shift + W to sprint & verify live stamina drain on Vitals HUD
+[Win11UiInput]::KeyDown($VK_LSHIFT)
+Start-Sleep -Milliseconds 40
+[Win11UiInput]::KeyDown($VK_W)
+Start-Sleep -Milliseconds 1350
+$vitalsSprint = Ui-Json '(function(){var v=document.querySelector(".worlds-vitals");var row=v?v.querySelector("[data-gauge-id=\"stamina\"]"):null;var st=row?row.querySelector(".worlds-vitals__track"):null;var chips=v?[].slice.call(v.querySelectorAll(".worlds-vitals__effect-label")).map(function(e){return e.textContent.trim();}):[];return JSON.stringify({stamina:st?Number(st.getAttribute("aria-valuenow")):-1,draining:row?row.classList.contains("is-draining"):false,chips:chips});})()'
+[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-00a-sprint.png"))
+[Win11UiInput]::KeyUp($VK_W)
+[Win11UiInput]::KeyUp($VK_LSHIFT)
+Start-Sleep -Milliseconds 1600
+$vitalsAfterSprint = Ui-Json '(function(){var v=document.querySelector(".worlds-vitals");var st=v?v.querySelector("[data-gauge-id=\"stamina\"] .worlds-vitals__track"):null;return JSON.stringify({stamina:st?Number(st.getAttribute("aria-valuenow")):-1});})()'
+$report.checks["staminaMidSprint"] = if ($vitalsSprint) { $vitalsSprint.stamina } else { -1 }
+$report.checks["staminaDrainedOnSprint"] = ($null -ne $vitalsBefore -and $null -ne $vitalsSprint -and $vitalsSprint.stamina -lt ($vitalsBefore.stamina - 5))
+$report.checks["staminaDrainingFlag"] = ($null -ne $vitalsSprint -and $vitalsSprint.draining)
+$report.checks["staminaAfterRecovery"] = if ($vitalsAfterSprint) { $vitalsAfterSprint.stamina } else { -1 }
+$report.checks["staminaRecoveredAfterSprint"] = ($null -ne $vitalsSprint -and $null -ne $vitalsAfterSprint -and $vitalsAfterSprint.stamina -gt $vitalsSprint.stamina)
+$report.steps += "Sprint + live stamina drain & recovery verified"
 
 # 2. Escape / Game Menu (crest + sparkling cursor + initial focus on Resume)
 [Win11UiInput]::TapKey($VK_ESC)
@@ -273,28 +298,55 @@ $report.cursorStates["gameMenu"] = [Win11UiInput]::IsOsCursorShowing()
 [Win11UiInput]::TapKey($VK_DOWN, 40)
 [Win11UiInput]::TapKey($VK_DOWN, 40)
 [Win11UiInput]::TapKey($VK_ENTER, 50)
-Start-Sleep -Milliseconds 380
-$setChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var tr=m?m.querySelector(".worlds-game-menu__tabs"):null;var tips=m?m.querySelectorAll(".worlds-game-menu__setting-row[data-tooltip]").length:0;var customSliders=m?m.querySelectorAll(".worlds-slider").length:0;var nativeRanges=m?[].slice.call(m.querySelectorAll("input")).filter(function(i){return i.type==="range";}).length:-1;return JSON.stringify({tabsOpen:!!(tr&&!tr.hidden),inlineTooltips:tips,customSliders:customSliders,nativeRanges:nativeRanges});})()'
+Start-Sleep -Milliseconds 420
+$setChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var tr=m?m.querySelector(".worlds-game-menu__tabs"):null;var tabs=tr?[].slice.call(tr.querySelectorAll("button")).map(function(b){return b.textContent.trim();}):[];var tips=m?m.querySelectorAll(".worlds-game-menu__setting-row[data-tooltip]").length:0;var customSliders=m?m.querySelectorAll(".worlds-slider").length:0;var nativeRanges=m?[].slice.call(m.querySelectorAll("input")).filter(function(i){return i.type==="range";}).length:-1;return JSON.stringify({tabsOpen:!!(tr&&!tr.hidden),tabs:tabs,inlineTooltips:tips,customSliders:customSliders,nativeRanges:nativeRanges});})()'
 $report.checks["settingsArrowEnter"] = ($null -ne $setChk -and $setChk.tabsOpen)
+$report.checks["settingsTabNames"] = if ($setChk) { ($setChk.tabs -join ", ") } else { "" }
 $report.checks["settingsNoDupTooltips"] = ($null -ne $setChk -and $setChk.inlineTooltips -eq 0)
 $report.checks["settingsNoNativeBlueRanges"] = ($null -ne $setChk -and $setChk.nativeRanges -eq 0)
-[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02-settings.png"))
 
-# Tab cycle to Graphics (custom FOV slider) -> Audio (custom volume sliders) -> Accessibility & Skin
-[Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 180
-$gfxChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var nr=m?[].slice.call(m.querySelectorAll("input")).filter(function(i){return i.type==="range";}).length:-1;return JSON.stringify({customSliders:m?m.querySelectorAll(".worlds-slider").length:0,nativeRanges:nr});})()'
+function Select-SettingsTab($matchText) {
+    [void](Debug-Exec ("engine.ui.eval (function(){var btns=[].slice.call(document.querySelectorAll('.worlds-game-menu__tabs button'));var b=btns.find(function(x){return x.textContent.toLowerCase().indexOf('" + $matchText.ToLower() + "')>=0;});if(b)b.click();return b?b.textContent.trim():'';})()"))
+    Start-Sleep -Milliseconds 300
+}
+
+# Graphics tab (real Rusty Engine presets + display/render sliders & toggles)
+Select-SettingsTab "graphics"
+$gfxChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var nr=m?[].slice.call(m.querySelectorAll("input")).filter(function(i){return i.type==="range";}).length:-1;return JSON.stringify({presets:m?m.querySelectorAll(".worlds-presets__btn").length:0,toggles:m?m.querySelectorAll(".worlds-toggle").length:0,customSliders:m?m.querySelectorAll(".worlds-slider").length:0,nativeRanges:nr});})()'
+$report.checks["engineGraphicsPresetsRendered"] = ($null -ne $gfxChk -and $gfxChk.presets -ge 3)
+$report.checks["engineGraphicsTogglesRendered"] = ($null -ne $gfxChk -and $gfxChk.toggles -ge 1)
 $report.checks["settingsCustomSlidersRendered"] = ($null -ne $gfxChk -and $gfxChk.customSliders -gt 0 -and $gfxChk.nativeRanges -eq 0)
-[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02a-settings-graphics.png"))
-[Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 140
-[Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 320
-[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02b-settings-access.png"))
+[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02-settings-graphics.png"))
+
+# Audio tab (real Rusty Engine audio controls)
+Select-SettingsTab "audio"
+$audChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var nr=m?[].slice.call(m.querySelectorAll("input")).filter(function(i){return i.type==="range";}).length:-1;return JSON.stringify({rows:m?m.querySelectorAll(".worlds-game-menu__setting-row").length:0,sliders:m?m.querySelectorAll(".worlds-slider").length:0,nativeRanges:nr});})()'
+$report.checks["engineAudioRendered"] = ($null -ne $audChk -and $audChk.rows -ge 1 -and $audChk.nativeRanges -eq 0)
+[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02a-settings-audio.png"))
+
+# Controls tab (real Rusty Engine keybinds + Esc cancels listening without closing Settings)
+Select-SettingsTab "controls"
+$ctlChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");return JSON.stringify({keybinds:m?m.querySelectorAll(".worlds-keybind__slot").length:0});})()'
+$report.checks["engineControlsKeybindsRendered"] = ($null -ne $ctlChk -and $ctlChk.keybinds -ge 4)
+[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02b-settings-controls.png"))
+[void](Debug-Exec 'engine.ui.eval (function(){var slot=document.querySelector(".worlds-game-menu .worlds-keybind__slot:not(.is-disabled)");if(slot)slot.click();return !!slot;})()')
+Start-Sleep -Milliseconds 180
+$kbListen = Ui-Json '(function(){var l=document.querySelector(".worlds-game-menu .worlds-keybind__slot.is-listening");return JSON.stringify({listening:!!l});})()'
+[Win11UiInput]::TapKey($VK_ESC, 40)
+Start-Sleep -Milliseconds 220
+$kbAfterEsc = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var tr=m?m.querySelector(".worlds-game-menu__tabs"):null;var l=m?m.querySelector(".worlds-keybind__slot.is-listening"):null;return JSON.stringify({tabsStillOpen:!!(tr&&!tr.hidden),stillListening:!!l});})()'
+$report.checks["keybindEscCancelsCleanly"] = ($null -ne $kbListen -and $kbListen.listening -and $null -ne $kbAfterEsc -and $kbAfterEsc.tabsStillOpen -and -not $kbAfterEsc.stillListening)
+
+# Accessibility & Skin tab
+Select-SettingsTab "accessibility"
+[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02c-settings-access.png"))
 
 # Live-swap skin to Dark Stone (Dagger preset) and capture, then restore Tavern Brass
 [void](Debug-Exec 'engine.ui.eval (function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting-row"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var btns=r?r.querySelectorAll("button"):[];if(btns.length>=2)btns[1].click();return "ok";})()')
 Start-Sleep -Milliseconds 350
 $skinNext = Ui-Json '(function(){var list=document.querySelector(".worlds-game-menu__settings-list");return JSON.stringify({text:list?list.textContent:""});})()'
 $report.checks["skinSwappedStone"] = ($null -ne $skinNext -and $skinNext.text -match "Dark Stone")
-[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02c-skin-stone.png"))
+[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02d-skin-stone.png"))
 [void](Debug-Exec 'engine.ui.eval (function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting-row"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var btns=r?r.querySelectorAll("button"):[];if(btns.length>=1)btns[0].click();return "ok";})()')
 Start-Sleep -Milliseconds 250
 
@@ -475,6 +527,27 @@ $report.cursorStates["postTorture"] = [Win11UiInput]::IsOsCursorShowing()
 $finalState = Ui-Json '(function(){var q=function(s){var e=document.querySelector(s);return e?!e.hidden:false};return JSON.stringify({pack:q(".worlds-pack"),cmd:q(".worlds-commands"),menu:q(".worlds-game-menu"),char:q(".worlds-character"),jour:q(".worlds-journal"),pl:!!document.pointerLockElement});})()'
 $report.checks["cleanPostClose"] = ($null -ne $finalState -and -not $finalState.pack -and -not $finalState.cmd -and -not $finalState.menu -and -not $finalState.char -and -not $finalState.jour)
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-09-post-close.png"))
+
+# 7. Working Quit Game verification: open Escape menu -> Quit Game -> Confirm -> verify process exits cleanly!
+if ($TestQuit) {
+    [Win11UiInput]::TapKey($VK_ESC)
+    Start-Sleep -Milliseconds 400
+    [void](Debug-Exec 'engine.ui.eval (function(){var btns=[].slice.call(document.querySelectorAll(".worlds-game-menu button"));var b=btns.find(function(x){return x.textContent.trim().toLowerCase().indexOf("quit")>=0;});if(b)b.click();return b?b.textContent.trim():"";})()')
+    Start-Sleep -Milliseconds 300
+    [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-10-quit-confirm.png"))
+    [void](Debug-Exec 'engine.ui.eval (function(){var btns=document.querySelectorAll(".worlds-game-menu__confirm-acts button");if(btns.length>=2){btns[1].click();return btns[1].textContent.trim();}return "";})()')
+    $exited = $false
+    for ($w = 0; $w -lt 40; $w++) {
+        Start-Sleep -Milliseconds 250
+        if ([Win11UiInput]::FindWindowByTitle($WindowTitle) -eq [IntPtr]::Zero) {
+            $exited = $true
+            break
+        }
+    }
+    $report.checks["quitCleanExit"] = $exited
+    $report.steps += ("Quit Game verification: exited=" + $exited)
+}
+
 $report.finished = (Get-Date).ToString("o")
 
 $reportPath = Join-Path $OutDir "win11-torture-report.json"

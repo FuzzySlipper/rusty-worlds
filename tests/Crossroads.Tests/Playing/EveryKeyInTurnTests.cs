@@ -66,10 +66,8 @@ public sealed class EveryKeyInTurnTests
             Key key = Array.Find(stage.Keys, key => key.Name == name)!;
             // One that can also be held does nothing until it is let go.
             ProductInputEvent[] tap = [Edge(control, InputEdge.Pressed), Edge(control, InputEdge.Released)];
-            // A tap of the key that lights a flask and throws it is both, one after the other.
-            Asked? then = key.Name == Keys.Throw.Name && key.Actions.Count > 1 ? new Asked("throw") : null;
             // A guard is up for as long as its key is held, and a tap of it is the plain word.
-            Both(key.Name, tap, key.Actions is ["guard"] ? new Asked("guard") : words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null && then is null, then);
+            Both(key.Name, tap, key.Actions is ["guard"] ? new Asked("guard") : words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null, null);
             // On the morning of the note nothing happens for so long that they would still be waiting while the next keys are tried.
             if (key.Name == Keys.UntilNews.Name && scene == "note")
             {

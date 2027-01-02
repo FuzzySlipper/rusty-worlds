@@ -24,6 +24,7 @@ internal sealed class PlayerBody : IDisposable
     private readonly PlayerTuning tuning;
     private readonly CharacterControllerConfig walking;
     private readonly OnFoot onFoot;
+    private readonly SprintStamina stamina;
     private readonly InWater inWater;
     private readonly BodyRecovery recovery;
     private readonly FirstPersonView view;
@@ -33,6 +34,7 @@ internal sealed class PlayerBody : IDisposable
     private Vector3 originOffset;
     private ulong commandSequence;
     private bool jumpPending;
+    private bool manualSprint;
 
     /// <param name="input">The player's keys, sticks and mouse, which stay the same from scene to scene (<see cref="Reads"/>).</param>
     /// <param name="drawnTo">How far off anything is drawn, in metres.</param>
@@ -43,6 +45,7 @@ internal sealed class PlayerBody : IDisposable
         this.tuning = tuning;
         this.input = input;
         onFoot = new OnFoot(tuning.ToMoveTuning(), tuning.MoveRules);
+        stamina = new SprintStamina(tuning.SprintStaminaTuning);
         inWater = new InWater(tuning.SwimTuning, tuning.SwimRules);
         recovery = new BodyRecovery(tuning.RecoveryRules);
         view = new FirstPersonView(tuning.ToViewTuning(drawnTo));
@@ -67,14 +70,18 @@ internal sealed class PlayerBody : IDisposable
     }
 
     /// <summary>
-    /// How the Engine reads the player's controls here: walking, looking, jumping and crouching, each of which they can give another
-    /// key. For using things the keys are the game's own (<see cref="Scenes.Keys.Use"/>), and there is no running.
+    /// How the Engine reads the player's controls here: walking, sprinting, looking, jumping and crouching, each of which they can give another
+    /// key. For using things the keys are the game's own (<see cref="Scenes.Keys.Use"/>).
     /// </summary>
     internal static FpsInputConfig Reads(PlayerTuning tuning, IReadOnlyList<string> afoot) => FpsInputConfig.Standard with
     {
         Bindings = FpsInputBindings.Standard with
         {
-            CrouchKey = KeyboardControl.KeyC, SprintKey = KeyboardControl.None, SprintButton = ControllerButton.None, UseKey = KeyboardControl.None, UseButton = ControllerButton.None,
+            CrouchKey = KeyboardControl.KeyC,
+            SprintKey = FpsInputBindings.Standard.SprintKey,
+            SprintButton = FpsInputBindings.Standard.SprintButton,
+            UseKey = KeyboardControl.None,
+            UseButton = ControllerButton.None,
         },
         PointerLookConfig = FpsInputConfig.Standard.PointerLookConfig with
         {
@@ -100,8 +107,9 @@ internal sealed class PlayerBody : IDisposable
     internal LookState Looks => view.Look;
     internal bool Crouched => motion.Stance == CharacterStance.Crouched;
 
-    /// <summary>The shared on-foot movement policy, swimming policy, bounded penetration recovery, first-person view and the facts of the last resolved step.</summary>
+    /// <summary>The shared on-foot movement policy, sprint stamina pool, swimming policy, bounded penetration recovery, first-person view and the facts of the last resolved step.</summary>
     internal OnFoot OnFoot => onFoot;
+    internal SprintStamina Stamina => stamina;
     internal InWater InWater => inWater;
     internal BodyRecovery Recovery => recovery;
     internal FirstPersonView View => view;
@@ -195,6 +203,17 @@ internal sealed class PlayerBody : IDisposable
             if (inWater.CurrentExposure > 0f) inWater.Prepare(WaterFact.Dry, Feet, Size, 0f, seconds, before);
         }
 
+        bool canSprintNow = !Swims && !Crouched && !onFoot.WantsCrouch && stamina.CanSprint;
+        if (canSprintNow)
+        {
+            if (frame.SprintHeld || manualSprint) onFoot.Sprint(true);
+            else if (!onFoot.SprintSwitched) onFoot.Sprint(false);
+        }
+        else
+        {
+            onFoot.Sprint(false);
+        }
+
         MovePlan plan = onFoot.Prepare(walking, before, frame.Movement, grip, seconds, shove, impulse, aside: Swims);
         Vector3 externalVelocity = Swims || plan.ExternalVelocity == Vector3.Zero ? carries : plan.ExternalVelocity + carries;
         CharacterStepReceipt moved;
@@ -227,6 +246,7 @@ internal sealed class PlayerBody : IDisposable
         jumpPending = false;
         LastRecovery = null;
         LastStep = onFoot.Settle(plan, before, moved, seconds);
+        stamina.Tick(LastStep.Sprinting, seconds);
         Position = moved.Transform.Translation;
         motion = LastStep.Motion;
         view.Advance(seconds);
@@ -274,6 +294,7 @@ internal sealed class PlayerBody : IDisposable
             Vector3.Zero, Vector3.Zero, Quaternion.Identity, Vector3.Zero, Position.Y, Position.Y, 0, 0);
         view.Place(new LookState(yawDegrees * MathF.PI / 180, 0));
         onFoot.Place(stance, standWaits);
+        stamina.Load(new SprintStaminaState(stamina.Maximum, stamina.Maximum));
         inWater.Place();
         LastSwim = default;
         recovery.Invalidate();
@@ -320,7 +341,11 @@ internal sealed class PlayerBody : IDisposable
     internal void ToggleCrouch(bool waitIfBlocked = false) => onFoot.ToggleCrouch(waitIfBlocked);
 
     /// <summary>Sets held running on or off, or flips switched running.</summary>
-    internal void Sprint(bool on) => onFoot.Sprint(on);
+    internal void Sprint(bool on)
+    {
+        manualSprint = on;
+        onFoot.Sprint(on);
+    }
     internal void ToggleSprint() => onFoot.ToggleSprint();
 
     /// <summary>Forgets held keys, and what was asked of the body but hasn't begun, so nothing stays pressed across a pause or a restart.</summary>
@@ -329,6 +354,7 @@ internal sealed class PlayerBody : IDisposable
         LetGoOfSticks();
         input.Controls.DropAll();
         jumpPending = false;
+        manualSprint = false;
         onFoot.ReleaseInput();
     }
 

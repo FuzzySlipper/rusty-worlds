@@ -79,7 +79,7 @@ internal sealed class Saves : IDisposable
             // Until they go on with a game, for they may not look at once.
             sign = (Lost, double.PositiveInfinity);
         }
-        Autosave = Make();
+        Autosave = Make(starting: true);
     }
 
     /// <summary>When the scene now playing saves itself.</summary>
@@ -101,12 +101,12 @@ internal sealed class Saves : IDisposable
     internal string Sign => sign.Text;
 
     /// <summary>Another scene has begun, or the same one anew or from a save. That counts as saved.</summary>
-    internal void Begin() => Autosave = Make();
+    internal void Begin() => Autosave = Make(starting: false);
 
     /// <summary>It hasn't after all, and the one before goes on.</summary>
     internal void GoBack(Autosave before) => Autosave = before;
 
-    private Autosave Make()
+    private Autosave Make(bool starting)
     {
         string scene = stage.Name;
         Autosave autosave = new(LeastApart, () => IsOn && !stage.Meddling.Happened && SceneList.IsSaved(scene));
@@ -124,7 +124,7 @@ internal sealed class Saves : IDisposable
         if (SceneList.IsSaved(scene))
         {
             if (tried.Add(scene)) _ = Take(ByHand, []).Bytes;
-            if (sign.Text == Lost) sign = ("", 0);
+            if (!starting && sign.Text == Lost) sign = ("", 0);
             if (!noted && !Fails)
             {
                 store.Note(Open, yes);

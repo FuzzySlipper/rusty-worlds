@@ -37,9 +37,9 @@ public sealed class SceneTests
     {
         using EngineTestHost host = Loaded.Host();
         Stage stage = host.Call(engine => new Stage(engine, new PlayerTuning(), name));
-        Assert.Equal(name == "room", host.Call(_ => stage.Notice) is "");
+        Assert.NotEqual("", host.Call(_ => stage.Notice));
         Loaded.Wait(host, () => stage);
-        Assert.Equal(name == "room", host.Call(_ => stage.Notice) is "");
+        Assert.NotEqual("", host.Call(_ => stage.Notice));
         host.Call(_ => stage.Dispose());
     }
 
@@ -49,10 +49,10 @@ public sealed class SceneTests
         using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
-            using Stage stage = new(engine, new PlayerTuning(), "room");
+            using Stage stage = new(engine, new PlayerTuning(), "street");
             ArgumentException refusal = Assert.Throws<ArgumentException>(() => stage.Start("nowhere"));
-            Assert.Contains("room", refusal.Message);
-            Assert.Equal("room", stage.Name);
+            Assert.Contains("street", refusal.Message);
+            Assert.Equal("street", stage.Name);
             Run(stage);
         });
     }

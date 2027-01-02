@@ -4,7 +4,6 @@ using Crossroads.Player;
 using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Village;
-using Crossroads.Walking;
 using Crossroads.Words;
 using Rusty.Engine.Testing;
 using RustyWorlds.Playing;
@@ -45,58 +44,9 @@ public sealed class ScriptTests
     [Fact]
     public void A_visit_to_the_shop_goes_as_its_script_expects() => Play(Script("shop"), marks: false);
 
-    /// <summary>The second of the two games that decide whether a small fight can go on without the player. The first is the causeway's own script.</summary>
-    [Fact]
-    public void A_shot_that_comes_down_far_away_goes_as_its_script_expects() => Play(Script("causeway-far"), marks: false);
-
     /// <summary>A ring that is taken, put down in the street, cleared away in the morning and gone the day after, and what the well tells of it each time.</summary>
     [Fact]
     public void What_became_of_the_lost_ring_goes_as_its_script_expects() => Play(Script("lost-ring"), marks: false);
-
-    /// <summary>The letter without you, and the letter burnt and sold. Brought to her it is the scene's own script.</summary>
-    [Theory]
-    [InlineData("letter-no")]
-    [InlineData("letter-lost")]
-    public void The_letter_goes_as_its_other_scripts_expect(string script) => Play(Script(script), marks: false);
-
-    /// <summary>The clerk's note with the bell's rope cut. With the bells it is the scene's own script.</summary>
-    [Fact]
-    public void With_the_rope_cut_the_clerks_note_goes_as_its_script_expects() => Play(Script("note-cut"), marks: false);
-
-    /// <summary>The downpour with the storm pushed away. As it comes it is the scene's own script.</summary>
-    [Fact]
-    public void With_the_storm_pushed_away_the_downpour_goes_as_its_script_expects() => Play(Script("downpour-pushed"), marks: false);
-
-    /// <summary>Player road travel on the 84 m bent wagon road: both directions, halt, wait, reload, reverse, and stepping down midway.</summary>
-    [Fact]
-    public void Road_travel_on_the_wagon_road_goes_as_its_script_expects() => Play(Script("wagon-travel"), marks: false);
-
-    /// <summary>Multi-leg routing, mid-leg rain, hidden closed deck discovery, detour via footpath, reload at the fork, and destination change.</summary>
-    [Fact]
-    public void Road_routing_on_the_wagon_network_goes_as_its_script_expects() => Play(Script("wagon-routes"), marks: false);
-
-    /// <summary>Stepping into a road meeting on the wagon road, taking 6 sacks, reloading at the offer, mid-meeting, and after parting, and delivering the remaining 8 once.</summary>
-    [Fact]
-    public void Road_meeting_on_the_wagon_road_goes_as_its_script_expects() => Play(Script("wagon-meeting"), marks: false);
-
-    /// <summary>Seeing the wagon, losing it behind the bend, reading an old report, finding tracks at the bend, reloading, and seeing it again.</summary>
-    [Fact]
-    public void Road_sightings_on_the_wagon_road_goes_as_its_script_expects() => Play(Script("wagon-sightings"), marks: false);
-
-    /// <summary>Whoever has the yard's wall before them hears the gun, and is told of no gun that they saw.</summary>
-    [Fact]
-    public void A_gun_that_nobody_sees_is_heard() => Play(["start causeway", "go yard", "wait 30", "wait news", "expect told You hear a gun fire", "expect not told flashes"], marks: false);
-
-    /// <summary>
-    /// From the hill the wagon is seen on its way, as it arrives and afterwards, also from a save. Whoever comes to it sees one wagon:
-    /// two of that name would stop the game.
-    /// </summary>
-    [Fact]
-    public void A_wagon_far_away_stays_in_sight_when_it_arrives() => Play(
-    [
-        "start causeway", "go hill", "rest 330", "expect not told is at the store", "expect wagon", "wait 25", "expect told The wagon is at the store", "expect wagon",
-        "reload", "expect wagon", "rest 60", "expect wagon", "go yard", "expect wagon", "go store", "expect wagon", "go wagon", "search wagon", "expect came nothing",
-    ], marks: false);
 
     /// <summary>Another key by typing, where nothing is drawn.</summary>
     [Fact]
@@ -109,17 +59,6 @@ public sealed class ScriptTests
     /// <summary>What the keeper asks for after a good night, shot on the moor and brought to her stall.</summary>
     [Fact]
     public void The_keepers_venison_goes_as_its_script_expects() => Play(Script("venison"), marks: false);
-
-    /// <summary>The flour that hasn't come: with the road cleared, with a no, and with three sacks carried.</summary>
-    [Theory]
-    [InlineData("flour")]
-    [InlineData("flour-no")]
-    [InlineData("flour-sacks")]
-    public void The_flour_wagon_goes_as_its_script_expects(string name) => Play(Script(name), marks: false);
-
-    /// <summary>Ten against ten: walking in, striking, loading in the middle of it, and leaving them to it.</summary>
-    [Fact]
-    public void Ten_against_ten_goes_as_its_script_expects() => Play(Script("skirmish"), marks: false);
 
     /// <summary>A guard and the player out of breath in turn, and a journey that tires.</summary>
     [Fact]
@@ -247,14 +186,14 @@ public sealed class ScriptTests
         Assert.All(Enumerable.Range(1, 6), face => Assert.InRange(second.Count(shown => shown == face), 60, 120));
     }
 
-    /// <summary>What decides the next step is in the mark, also when nobody sees it: a pause, or how long until a beast can strike again.</summary>
+    /// <summary>What decides the next step is in the mark, also when nobody sees it: a pause, or whether the world waits.</summary>
     [Fact]
     public void The_worlds_mark_goes_by_everything_that_decides_what_comes_next()
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
         {
-            using Stage stage = new(engine, new PlayerTuning(), "walking-pushed");
+            using Stage stage = new(engine, new PlayerTuning(), "village");
             for (int i = 0; i < 30; i++) stage.Step(1f / 60);
             Assert.Equal(Mark(), Mark());
             HashSet<string> marks = [Mark()];
@@ -265,8 +204,6 @@ public sealed class ScriptTests
             stage.Play.Waits = true;
             Assert.True(marks.Add(Mark()));
             stage.Play.Waits = false;
-            ((WalkingScene)stage.Scene).Pack[2].UntilStrike = .5f;
-            Assert.True(marks.Add(Mark()));
 
             string Mark() => ((ITypedGame)stage).Everything();
         });

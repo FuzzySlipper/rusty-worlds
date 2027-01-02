@@ -49,8 +49,9 @@ public sealed class JumpingTests
     });
 
     [Fact]
-    public void At_night_the_player_stands_upstairs_and_on_the_stairs_as_well_as_under_them() => Loaded.InTheWindow("night", (product, window) =>
+    public void At_night_the_player_stands_upstairs_and_on_the_stairs_as_well_as_under_them() => Loaded.InTheWindow("street", (product, window) =>
     {
+        Assert.Null(product.Stage.Ask(new("night")));
         window.Tap(KeyboardControl.KeyT);
         JumpDebugModule jump = Jumps(product.Stage);
         Crossroads.Street.Street street = ((StreetScene)product.Stage.Scene).Street;
@@ -77,8 +78,9 @@ public sealed class JumpingTests
 
     /// <summary>Whoever is away is measured as they will be made when they come.</summary>
     [Fact]
-    public void Everybody_in_the_street_is_as_large_as_is_said_of_them() => Loaded.InTheWindow("night", (product, _) =>
+    public void Everybody_in_the_street_is_as_large_as_is_said_of_them() => Loaded.InTheWindow("street", (product, _) =>
     {
+        Assert.Null(product.Stage.Ask(new("night")));
         StreetScene scene = (StreetScene)product.Stage.Scene;
         Crossroads.Street.Street street = scene.Street;
         foreach (ActorId who in street.Roster.Here) if (who != street.Player) Assert.Equal(street.Roster.StandingOf(who).Body, scene.BodyOf(who));
@@ -106,19 +108,6 @@ public sealed class JumpingTests
         if (came.Status == DebugCommandStatus.Success) Assert.Equal(7, VillageMap.HourOf(village.Hours.Now), .01);
         else Assert.Contains(" now.", came.Message);
         Assert.True(village.Hours.Now > evening);
-    });
-
-    [Theory]
-    [InlineData("wagon")]
-    [InlineData("note")]
-    public void On_the_road_the_hour_is_set_the_same_way(string scene) => Loaded.InTheWindow(scene, (product, _) =>
-    {
-        Crossroads.Wagon.WagonGame game = ((Crossroads.Wagon.WagonScene)product.Stage.Scene).Game;
-        double before = game.Clock.Now;
-        Assert.StartsWith("It is 12:30.", Jumps(product.Stage).Hour(12.5).Message);
-        Assert.Equal(12.5 * 3600, game.Clock.Now % (24 * 3600), 1.0);
-        Assert.True(game.Clock.Now > before);
-        Assert.Null(game.Clock.Passage);
     });
 
     [Fact]

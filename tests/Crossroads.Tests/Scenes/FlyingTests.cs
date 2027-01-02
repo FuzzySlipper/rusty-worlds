@@ -54,7 +54,6 @@ public sealed class FlyingTests
     [InlineData("street")]
     [InlineData("parish")]
     [InlineData("island")]
-    [InlineData("wagon")]
     public void The_world_goes_on_as_if_nobody_flew(string scene)
     {
         Assert.Equal(Lived(flies: false), Lived(flies: true));
@@ -158,7 +157,7 @@ public sealed class FlyingTests
     }
 
     [Fact]
-    public void Where_nobody_can_stand_the_view_stays_and_says_why() => Loaded.InTheWindow("room", (product, window) =>
+    public void Where_nobody_can_stand_the_view_stays_and_says_why() => Loaded.InTheWindow("hands", (product, window) =>
     {
         Stage stage = product.Stage;
         Vector3 feet = stage.Player.Feet;
@@ -171,7 +170,7 @@ public sealed class FlyingTests
         Assert.Equal("You fly at 4 m a second, with no ground under you.", stage.Notice);
         // Another scene begins with the player's own eyes.
         window.Send(Up(KeyboardControl.KeyW));
-        window.Start("room");
+        window.Start("hands");
         Assert.False(stage.View.IsUp);
     });
 

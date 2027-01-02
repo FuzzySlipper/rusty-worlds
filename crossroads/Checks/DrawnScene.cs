@@ -94,7 +94,7 @@ internal sealed class DrawnScene : IScene
     public WalkGrid Grid => grid ??= world.Ways(new(-2, -1, -2), new(2, 3, 2));
     public Vector3 PlayerFeet => Vector3.Zero;
     public float PlayerYawDegrees => 0;
-    public string Place => Keys.Room;
+    public string Place => Keys.WaterPlace;
     public string Notice(Func<InputAction, string, string> key) => "";
     public void About(List<Thing> things) { }
     public void Step(float seconds, Vector3 playerFeet) { }

@@ -32,7 +32,7 @@ public sealed class OtherKeysTests
 
     /// <summary>The help names the keys of the hotbar only in a scene that has one, and that of the ring of commands in all, on the keyboard and on a controller.</summary>
     [Theory]
-    [InlineData("room")]
+    [InlineData("water")]
     [InlineData("ring")]
     [InlineData("village")]
     public void The_help_names_only_what_the_scene_has(string scene) => InTheWindow(scene, (product, window) =>
@@ -217,7 +217,7 @@ public sealed class OtherKeysTests
 
     /// <summary>Crouching begins as a switch. Whoever would rather hold the key stands up again when they let go, or when they lose it.</summary>
     [Fact]
-    public void Crouching_can_be_held_or_switched() => InTheWindow("room", (product, window) =>
+    public void Crouching_can_be_held_or_switched() => InTheWindow("hands", (product, window) =>
     {
         Stage stage = product.Stage;
         window.Update(60);
@@ -242,7 +242,7 @@ public sealed class OtherKeysTests
 
     /// <summary>The key that opens the line to type in can be a button too, which no page hears. What is held then ends, and the game hears nothing more.</summary>
     [Fact]
-    public void The_line_to_type_in_opens_with_whatever_key_it_has() => InTheWindow("room", (product, window) =>
+    public void The_line_to_type_in_opens_with_whatever_key_it_has() => InTheWindow("hands", (product, window) =>
     {
         window.Update(60);
         Assert.Equal(["Slash"], product.Stage.KeysHelp.Typing);
@@ -327,7 +327,7 @@ public sealed class OtherKeysTests
     public void No_choice_of_keys_reaches_a_test()
     {
         for (int again = 0; again < 2; again++)
-            Quick("room", stage =>
+            Quick("hands", stage =>
             {
                 Assert.All(stage.Controls.All.ToArray(), one => Assert.False(one.Chosen, one.Name));
                 foreach (PlayerActionEntry one in stage.Controls.All.ToArray()) stage.Controls.TryBind(one.Name, "key-m", PlayerBindingClash.Take, out _);

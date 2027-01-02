@@ -12,7 +12,7 @@ namespace Crossroads.Tests.Scenes;
 public sealed class UiControlsTests
 {
     [Fact]
-    public void Controls_showcase_toggles_via_debug_command_and_closes_via_intent_or_Back() => Loaded.InTheWindow("room", (product, window) =>
+    public void Controls_showcase_toggles_via_debug_command_and_closes_via_intent_or_Back() => Loaded.InTheWindow("street", (product, window) =>
     {
         window.Update(2);
         Assert.False(product.UiControls.IsOpen);
@@ -48,7 +48,7 @@ public sealed class UiControlsTests
     });
 
     [Fact]
-    public void Developer_menu_exposes_controls_showcase_switch() => Loaded.InTheWindow("room", (product, window) =>
+    public void Developer_menu_exposes_controls_showcase_switch() => Loaded.InTheWindow("street", (product, window) =>
     {
         Registrar registrar = new();
         product.RegisterDebugCommands(registrar);

@@ -1,12 +1,10 @@
 using System.Text.RegularExpressions;
-using Crossroads.Causeway;
 using Crossroads.Parish;
 using Crossroads.Player;
 using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Tests.Parish;
 using Crossroads.Tests.Scenes;
-using Crossroads.Wagon;
 using Rusty.Engine.Testing;
 using RustyWorlds.Playing;
 
@@ -132,33 +130,6 @@ public sealed class SavesItselfTests : IDisposable
         TripsTests.Pass(stage, 1);
         Assert.Equal(("a blow", 0), (stage.Saves.Autosave.NotNow, stage.Saves.Kept.Count));
         TripsTests.Pass(stage, 600);
-        Assert.Equal(["auto-1: arriving"], Autosaves(stage));
-    });
-
-    /// <summary>They have put the gun out of action, and its gunner strikes back by the clock, which is no attack of anybody's. It waits until that is over, and is made if they got away.</summary>
-    [Fact]
-    public void Nothing_is_saved_while_the_gunner_strikes() => TripsTests.Play((stage, _) =>
-    {
-        TripsTests.Do(stage, "start causeway");
-        FightSave Fight() => ((WagonScene)stage.Scene).Game.Fight!.Now;
-        TripsTests.Pass(stage, 1300);
-        stage.Player.Place(new(-6, .75f, -34.9f), 0);
-        TripsTests.Pass(stage, 30);
-        TripsTests.Do(stage, "disable gun");
-        for (int i = 0; Fight().BlowFalls is null; i++)
-        {
-            Assert.True(i < 300, "The gunner never struck.");
-            TripsTests.Pass(stage, 1);
-        }
-        stage.Player.Place(new(-6, .75f, -28), 0);
-        TripsTests.Pass(stage, 30);
-        Assert.Equal((true, false, true), (Fight().BlowFalls is not null, stage.Play.UnderWay.Any(), stage.Scene.Held is null));
-        stage.Saves.Autosave.Ask(Saves.Arriving);
-        TripsTests.Pass(stage, 5);
-        stage.Saves.Quit();
-        Assert.Equal(("a blow", 0), (stage.Saves.Autosave.NotNow, stage.Saves.Kept.Count));
-        TripsTests.Pass(stage, 200);
-        Assert.Equal((null, null), (Fight().BlowFalls, stage.Scene.Held));
         Assert.Equal(["auto-1: arriving"], Autosaves(stage));
     });
 
@@ -294,7 +265,7 @@ public sealed class SavesItselfTests : IDisposable
         using EngineTestHost host = EngineTestHost.Create(new EngineTestHostOptions { PersistenceRoot = folder });
         host.Call(engine =>
         {
-            using Stage stage = new(engine, new PlayerTuning(), "room", OnDisk.Open(engine)!);
+            using Stage stage = new(engine, new PlayerTuning(), "street", OnDisk.Open(engine)!);
             play(stage);
         });
     }

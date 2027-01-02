@@ -6,7 +6,6 @@ using System.Text.Json.Serialization.Metadata;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Street;
-using Crossroads.Wagon;
 using Crossroads.Yard;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Testing;
@@ -422,16 +421,6 @@ internal static class QaBridge
 
     private static IReadOnlyList<Reported> BuildReports(Stage stage)
     {
-        if (stage.Scene is WagonScene wagonScene)
-        {
-            WagonGame wagon = wagonScene.Game;
-            float yaw = stage.Player.YawDegrees * MathF.PI / 180f;
-            return
-            [
-                .. wagon.Sightings.KnownBy("player", wagon.Clock.Now)
-                    .Select(record => Reported.From(record, wagon.Clock.Now, stage.Player.Feet, yaw)),
-            ];
-        }
         return ((ITypedGame)stage).Reports;
     }
 
@@ -489,22 +478,6 @@ internal static class QaBridge
                 Witnesses = street.DayKnowledge is { } knowledge
                     ? QaTruth.ReadWitnesses(knowledge, StreetWitnesses, stage.Played)
                     : [],
-            };
-        }
-
-        if (stage.Scene is WagonScene wagonScene)
-        {
-            WagonGame wagon = wagonScene.Game;
-            double liveMetres = wagon.Way?.At(wagon.Clock.Now) ?? -1;
-            Spot? liveSpot = wagon.Way?.SpotAt(liveMetres);
-            return new QaTruth(stage.Played)
-            {
-                Actors = QaTruth.ReadActors(wagon.Roster, wagon.NameOf),
-                Extra = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["wagon-live-metres"] = Math.Round(liveMetres, 1).ToString(CultureInfo.InvariantCulture),
-                    ["wagon-live-heading"] = liveSpot is Spot spot ? WagonSightings.HeadingName(spot.Yaw) : "unknown",
-                },
             };
         }
 

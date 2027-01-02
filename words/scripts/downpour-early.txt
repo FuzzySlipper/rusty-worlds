@@ -1,6 +1,0 @@
-# The storm comes earlier, and its hard rain is over the store half a minute into the fire: two sacks have burnt and not five.
-start downpour-early
-rest 120
-rest 600
-expect told It pours at the depot
-expect told counts what is in the store: 12

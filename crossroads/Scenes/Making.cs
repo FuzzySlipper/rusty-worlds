@@ -21,6 +21,9 @@ internal sealed class Making(IEngineContext engine, PlayTime play) : IDisposable
     /// <summary>How things with a model of small cubes are drawn. A scene for which nobody says so draws boxes.</summary>
     internal DrawnAs Drawn { get; init; } = new(Way.Boxes);
 
+    /// <summary>Replaces the current scene in place with another variant of the same named scene (such as day/night or mortal rules).</summary>
+    internal Action<Func<Making, IScene>, string>? Switch { get; init; }
+
     /// <summary>Notes something the scene will let go itself, once it is made.</summary>
     internal T Own<T>(T thing) where T : IDisposable
     {

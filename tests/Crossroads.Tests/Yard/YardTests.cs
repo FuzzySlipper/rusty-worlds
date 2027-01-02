@@ -191,7 +191,7 @@ public sealed class YardTests
     public void Wolves_on_night_road_howl_flank_use_independent_companion_circle_and_break_without_yielding()
     {
         using EngineTestHost host = Loaded.Host();
-        Stage stage = Loaded.Begin(host, "road");
+        Stage stage = BeginYard(host, "wolves");
         try
         {
             host.Call(_ =>
@@ -322,7 +322,6 @@ public sealed class YardTests
             host.Call(_ =>
             {
                 Assert.True(SceneList.IsSaved("yard"));
-                Assert.True(SceneList.IsSaved("road"));
 
                 YardScene scene = Assert.IsType<YardScene>(stage.Scene);
                 Advance(stage, 45);
@@ -373,7 +372,6 @@ public sealed class YardTests
 
     [Theory]
     [InlineData("yard")]
-    [InlineData("road")]
     public void Yard_and_road_pass_playing_contracts_keys_scripts_pause_and_back(string scene)
     {
         Crossroads.Tests.Playing.KeysAndWordsTests keys = new();
@@ -398,7 +396,7 @@ public sealed class YardTests
     public void Road_switch_to_watch_and_walk_to_cart_and_gate_never_gets_stuck()
     {
         using EngineTestHost host = Loaded.Host();
-        Stage stage = Loaded.Begin(host, "road");
+        Stage stage = BeginYard(host, "wolves");
         try
         {
             host.Call(_ =>
@@ -439,7 +437,7 @@ public sealed class YardTests
         }
 
         // Also verify switching scenarios refreshes Stage.Going's WalkGrid when the gate is shut (no stale road grid cache).
-        Stage shutStage = Loaded.Begin(host, "road");
+        Stage shutStage = BeginYard(host, "wolves");
         try
         {
             host.Call(_ =>
@@ -546,7 +544,7 @@ public sealed class YardTests
     public void Companion_and_watch_winners_clear_stale_fights_bout_after_all_hostiles_flee_or_fall()
     {
         using EngineTestHost host = Loaded.Host();
-        Stage road = Loaded.Begin(host, "road");
+        Stage road = BeginYard(host, "wolves");
         try
         {
             host.Call(_ =>
@@ -587,7 +585,7 @@ public sealed class YardTests
         }
 
         // Also verify in hill (Watch vs Raiders) that surviving winners clear Bout.Fights once Winner is settled.
-        Stage hill = Loaded.Begin(host, "hill");
+        Stage hill = BeginYard(host, "watch");
         try
         {
             host.Call(_ =>
@@ -610,5 +608,12 @@ public sealed class YardTests
     {
         for (int i = 0; i < steps; i++)
             stage.Step(default, Step);
+    }
+
+    private static Stage BeginYard(EngineTestHost host, string scenario)
+    {
+        Stage stage = Loaded.Begin(host, "yard");
+        host.Call(_ => Assert.Null(stage.Ask(new("scenario", scenario))));
+        return stage;
     }
 }

@@ -77,13 +77,13 @@ public sealed class LoadingTests
             store.Begin(Saves.ByHand, (game with { Text = "{}" }).Bytes);
             foreach (bool shows in (bool[])[true, false])
             {
-                using Stage stage = new(engine, new PlayerTuning(), "room", store) { Loading = shows ? new() : null };
+                using Stage stage = new(engine, new PlayerTuning(), "hands", store) { Loading = shows ? new() : null };
                 IScene room = stage.Scene;
                 if (shows)
                 {
                     Assert.Null(stage.Ask(new("load", Saves.ByHand)));
                     while (stage.Loads([], 1d / 60)) { }
-                    Assert.Contains("you are still in the room", stage.Refused!.Why);
+                    Assert.Contains("you are still in the hands", stage.Refused!.Why);
                 }
                 // Without anybody who looks there is no screen, and whoever asked hears of it.
                 else Assert.ThrowsAny<Exception>(() => stage.Ask(new("load", Saves.ByHand)));
@@ -144,7 +144,7 @@ public sealed class LoadingTests
     /// without. The update in which they choose shows the screen.
     /// </summary>
     [Theory]
-    [InlineData("room")]
+    [InlineData("hands")]
     [InlineData("street")]
     public void Another_scene_is_reached_in_all_four_ways(string from) => Loaded.InTheWindow(from, (product, window) =>
     {
@@ -156,28 +156,28 @@ public sealed class LoadingTests
             {
                 case "mouse":
                     Tap(PointerButton.Back);
-                    foreach (string line in (string[])["More", "Another scene", "containers"]) window.Send(Page(new { act = "choose", line = Line(line), words = line }));
+                    foreach (string line in (string[])["More", "Another scene", "ring"]) window.Send(Page(new { act = "choose", line = Line(line), words = line }));
                     break;
                 case "controller":
                     Tap(ControllerButton.Button10);
-                    foreach (string line in (string[])["More", "Another scene", "containers"])
+                    foreach (string line in (string[])["More", "Another scene", "ring"])
                     {
                         for (int i = 0; i < 20 && stage.Quick!.Commands.Pointed != Line(line); i++) Tap(ControllerButton.Button15);
                         Tap(ControllerButton.Button2);
                     }
                     break;
                 case "menu":
-                    Assert.True(product.Console.Do("start containers").Done);
+                    Assert.True(product.Console.Do("start ring").Done);
                     window.Send();
                     break;
                 default:
-                    product.Console.Type("start containers");
+                    product.Console.Type("start ring");
                     window.Send();
                     break;
             }
-            Assert.Equal((how, "To the containers"), (how, stage.Loading!.Facts?.Title));
+            Assert.Equal((how, "To the ring"), (how, stage.Loading!.Facts?.Title));
             UntilGone(stage, window);
-            Assert.Equal((how, "containers"), (how, stage.Name));
+            Assert.Equal((how, "ring"), (how, stage.Name));
             if (how == "words") return;
             stage.Start(from);
         }
@@ -216,7 +216,7 @@ public sealed class LoadingTests
     {
         ulong drawn = 514;
         List<string> log = [];
-        Loaded.InTheWindow("room", (product, window) =>
+        Loaded.InTheWindow("hands", (product, window) =>
         {
             Stage stage = product.Stage;
             PlayConsole console = product.Console;
@@ -287,7 +287,7 @@ public sealed class LoadingTests
 
     /// <summary>The console can be shut and opened again while the screen stands there, whichever scene they came from. The screen is there all the same.</summary>
     [Fact]
-    public void The_console_can_be_shut_while_it_stands() => Loaded.InTheWindow("room", (product, window) =>
+    public void The_console_can_be_shut_while_it_stands() => Loaded.InTheWindow("hands", (product, window) =>
     {
         Stage stage = product.Stage;
         PlayConsole console = product.Console;
@@ -311,7 +311,7 @@ public sealed class LoadingTests
 
     /// <summary>The Engine's own way of beginning anew doesn't wait for a scene that was on its way in.</summary>
     [Fact]
-    public void Beginning_anew_calls_it_off() => Loaded.InTheWindow("room", (product, window) =>
+    public void Beginning_anew_calls_it_off() => Loaded.InTheWindow("hands", (product, window) =>
     {
         Stage stage = product.Stage;
         stage.LoadsSlowly = true;
@@ -319,14 +319,14 @@ public sealed class LoadingTests
         window.Update(5);
         Assert.True(stage.Loading!.IsOpen);
         product.Restart();
-        Assert.Equal(("room", false), (stage.Name, stage.Loading.IsOpen));
+        Assert.Equal(("hands", false), (stage.Name, stage.Loading.IsOpen));
         window.Update(5);
-        Assert.Equal("room", stage.Name);
+        Assert.Equal("hands", stage.Name);
     });
 
     /// <summary>In words they are told that it is loading, and what. What they typed meanwhile, also what only reads, comes after it.</summary>
     [Fact]
-    public void Typed_lines_wait_for_it() => Loaded.InTheWindow("room", (product, window) =>
+    public void Typed_lines_wait_for_it() => Loaded.InTheWindow("hands", (product, window) =>
     {
         Stage stage = product.Stage;
         PlayConsole console = product.Console;
@@ -358,7 +358,7 @@ public sealed class LoadingTests
     public void It_stays_until_there_is_ground_to_stand_on()
     {
         using EngineTestHost host = Loaded.Host();
-        (CrossroadsProduct product, Window window) = Loaded.Open(host, "room");
+        (CrossroadsProduct product, Window window) = Loaded.Open(host, "hands");
         Stage stage = product.Stage;
         bool asked = false;
         for (int i = 0; i < 60_000; i++)

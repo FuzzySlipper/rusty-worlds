@@ -26,7 +26,7 @@ public sealed class ScriptFileTests : IDisposable
     [Fact]
     public async Task Two_games_opened_at_once_are_two_games()
     {
-        string[] scenes = ["room", "walking"];
+        string[] scenes = ["hands", "water"];
         string[] opened = await Task.WhenAll(scenes.Select(scene => Program("open", scene, "--alone", "0.5")));
         string[] games = [.. opened.Select(said => said.Split(' ')[1])];
         Assert.Equal(["1", "2"], games.Order());
@@ -59,9 +59,9 @@ public sealed class ScriptFileTests : IDisposable
     public async Task Going_on_from_a_script_says_where_it_goes_another_way_in_words_and_as_data()
     {
         string script = Path.Combine(folder, "changed.txt"), log = Path.Combine(folder, "log");
-        JsonElement[] opened = Data(await Program("open", "room", "--marks", "--json"));
+        JsonElement[] opened = Data(await Program("open", "hands", "--marks", "--json"));
         Assert.Equal(("1", "open"), (opened[0].GetProperty("game").GetString(), opened[0].GetProperty("now").GetString()));
-        Assert.Equal("room", opened[1].GetProperty("now").GetProperty("scene").GetString());
+        Assert.Equal("hands", opened[1].GetProperty("now").GetProperty("scene").GetString());
         await Program("1", "turn", "30");
         JsonElement closed = Assert.Single(Data(await Program("close", "1", "--json")));
         Assert.Equal("closed", closed.GetProperty("now").GetString());
@@ -87,12 +87,12 @@ public sealed class ScriptFileTests : IDisposable
     [Fact]
     public async Task A_line_typed_from_another_checkout_is_refused_and_does_nothing()
     {
-        string game = (await Program("open", "room", "--alone", "0.5")).Split(' ')[1], here = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+        string game = (await Program("open", "hands", "--alone", "0.5")).Split(' ')[1], here = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
         foreach (string line in (string[])["wait 1", "close"])
             Assert.Equal($"failed\nThat game isn't yours. Game {game} was opened from {here}, and you type from /another/checkout. Nothing was done.", Type("/another/checkout", line));
-        Assert.Contains("Now: room, 1.0 s played.", await Program(game, "wait", "1"));
+        Assert.Contains("Now: hands, 1.0 s played.", await Program(game, "wait", "1"));
         await Program("close", game);
-        Assert.Equal(["start room", "wait 1"], ScriptTests.Lines(File.ReadAllText(Path.Combine(folder, $"crossroads-{Environment.UserName}", $"{game}.txt"))).Where(line => line[0] != '='));
+        Assert.Equal(["start hands", "wait 1"], ScriptTests.Lines(File.ReadAllText(Path.Combine(folder, $"crossroads-{Environment.UserName}", $"{game}.txt"))).Where(line => line[0] != '='));
 
         string Type(string from, string line)
         {
@@ -137,7 +137,7 @@ public sealed class ScriptFileTests : IDisposable
         using (ScriptFile file = ScriptFile.Open(folder, name))
         using (Table table = new(marks: false, log: null, file))
         {
-            table.Do("start room");
+            table.Do("start hands");
             for (int i = 0; i < 12; i++) table.Do("hold right 0.1");
             table.Leave();
         }

@@ -15,7 +15,10 @@ internal sealed record PlayerTuning
     internal float Speed { get; init; } = 4.5f;
 
     /// <summary>Running speed in metres a second, or null when running is disabled.</summary>
-    internal float? SprintSpeed { get; init; }
+    internal float? SprintSpeed { get; init; } = 7.2f;
+
+    /// <summary>Stamina pool tuning for sprinting.</summary>
+    internal SprintStaminaTuning SprintStaminaTuning { get; init; } = new();
 
     /// <summary>How fast they go crouched, where that is slower.</summary>
     internal float? CrouchedSpeed { get; init; }

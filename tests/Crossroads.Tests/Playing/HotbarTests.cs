@@ -213,11 +213,11 @@ public sealed class HotbarTests
         Tap(window, KeyboardControl.Digit5);
         window.Update(2);
         Assert.Equal(("village", "Nothing lies on place 5."), (stage.Name, stage.Refused?.Why));
-        window.Start("room");
-        Assert.Equal(("room", null), (stage.Name, stage.Hotbar));
+        window.Start("water");
+        Assert.Equal(("water", null), (stage.Name, stage.Hotbar));
         Tap(window, KeyboardControl.Digit2);
         window.Update(2);
-        Assert.Equal(("room", null), (stage.Name, stage.Refused));
+        Assert.Equal(("water", null), (stage.Name, stage.Refused));
     });
 
     private static void GiveApples(Stage stage, ulong many)

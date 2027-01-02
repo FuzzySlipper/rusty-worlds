@@ -1,5 +1,4 @@
 using System.Numerics;
-using Crossroads.Field;
 using Crossroads.Holding;
 using Crossroads.Player;
 using Crossroads.Scenes;
@@ -91,7 +90,7 @@ public sealed class PlayerViewTests
     }
 
     [Fact]
-    public void Field_map_view_cuts_to_ground_and_back_preserving_facing_and_step_down_cuts_cleanly() => Loaded.InTheWindow("field", (product, window) =>
+    public void Flying_view_cuts_to_ground_and_back_preserving_facing() => Loaded.InTheWindow("street", (product, window) =>
     {
         Stage stage = product.Stage;
         window.Update(4);
@@ -103,8 +102,8 @@ public sealed class PlayerViewTests
         Vector3 groundEyes = stage.Player.Eyes;
         Assert.Equal((byte)0, stage.Player.View.LastSample.Cut);
 
-        // Cut to the valley map view through FlyingView (the single path back to the ground).
-        stage.View.GoOver(40f, -8f, 55f, new LookState(0f, -1.1f));
+        // Cut to an overhead view through FlyingView (the single path back to the ground).
+        stage.View.GoOver(0f, 0f, 20f, new LookState(0f, -1.1f));
         window.Update(1);
         Assert.True(stage.View.IsUp);
         Assert.Equal((byte)1, stage.Player.View.LastSample.Cut);
@@ -112,7 +111,7 @@ public sealed class PlayerViewTests
         window.Update(1);
         Assert.Equal((byte)0, stage.Player.View.LastSample.Cut);
 
-        // Cut back to ground: Cut = 1, Position interpolation restored, exact facing preserved (never smoothed across valley).
+        // Cut back to ground: Cut = 1, Position interpolation restored, exact facing preserved.
         stage.View.Return();
         window.Update(1);
         Assert.False(stage.View.IsUp);
@@ -120,14 +119,6 @@ public sealed class PlayerViewTests
         Assert.Equal(CameraInterpolation.Position, stage.Player.View.LastSample.Interpolation);
         Assert.Equal(groundFacing, stage.Player.Looks);
         Assert.Equal(groundEyes, stage.Player.Eyes);
-        window.Update(1);
-        Assert.Equal((byte)0, stage.Player.View.LastSample.Cut);
-
-        // Map travel + step down across the valley also cuts cleanly onto the new ground.
-        Assert.Null(stage.Ask(new("field-go")));
-        Assert.Null(stage.Ask(new("field-step-down")));
-        window.Update(1);
-        Assert.Equal((byte)1, stage.Player.View.LastSample.Cut);
         window.Update(1);
         Assert.Equal((byte)0, stage.Player.View.LastSample.Cut);
     });
@@ -214,7 +205,6 @@ public sealed class PlayerViewTests
     [InlineData("street")]
     [InlineData("hands")]
     [InlineData("water")]
-    [InlineData("field")]
     public void No_feel_changes_in_existing_scenes_eyes_direction_and_descriptor_match_defaults(string scene) => Loaded.InTheWindow(scene, (product, window) =>
     {
         Stage stage = product.Stage;

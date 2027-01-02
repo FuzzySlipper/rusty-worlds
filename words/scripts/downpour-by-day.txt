@@ -1,6 +1,0 @@
-# One kind of weather for the whole day, from a table. It rains all day, so no marks last until the scout comes, and nobody can push it.
-start downpour-by-day
-rest 120
-expect told It will rain all day
-expect told The cook goes into the shed
-rest 600

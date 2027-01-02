@@ -17,9 +17,7 @@ public sealed class FollowingTests
     [Theory]
     [InlineData("raid")]
     [InlineData("street")]
-    [InlineData("night")]
     [InlineData("parish")]
-    [InlineData("wagon")]
     [InlineData("ring")]
     public void The_world_goes_on_as_if_nobody_were_followed(string scene)
     {
@@ -108,7 +106,6 @@ public sealed class FollowingTests
     [InlineData("street")]
     [InlineData("village")]
     [InlineData("parish")]
-    [InlineData("wagon")]
     [InlineData("ring")]
     public void Whoever_you_look_at_is_ahead_also_while_the_world_waits(string scene) => Loaded.InTheWindow(scene, (product, window) =>
     {
@@ -136,7 +133,7 @@ public sealed class FollowingTests
     });
 
     [Fact]
-    public void Where_there_is_nobody_it_says_so() => Loaded.InTheWindow("room", (product, _) =>
+    public void Where_there_is_nobody_it_says_so() => Loaded.InTheWindow("hands", (product, _) =>
         Assert.Equal("There is nobody here to follow.", product.Stage.Following!.Follow("nearest")));
 
     private static ProductInputEvent Mouse(float x, float y) => new() { Kind = InputEventKind.PointerDelta, X = x, Y = y };

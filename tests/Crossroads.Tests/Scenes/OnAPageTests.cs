@@ -30,9 +30,9 @@ public sealed class OnAPageTests
         using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
-            using Stage stage = new(engine, new PlayerTuning(), "room") { OnAPage = page, Loading = new() };
+            using Stage stage = new(engine, new PlayerTuning(), "hands") { OnAPage = page, Loading = new() };
             SceneDebugModule tool = new(() => stage, () => DebugCommandResult.Success(stage.Name));
-            Assert.Equal(page ? "room" : "street", tool.Start("street").Message);
+            Assert.Equal(page ? "hands" : "street", tool.Start("street").Message);
             Assert.Equal(page, stage.Loading!.IsOpen);
             while (stage.Loads([], 1d / 60)) { }
             Assert.Equal("street", stage.Name);
