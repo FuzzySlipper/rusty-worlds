@@ -56,6 +56,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly Following following;
     private readonly ViewDebugModule viewDebug;
     private readonly FeelDebugModule feelDebug;
+    private readonly UiControlsDebugModule uiControls = new();
     private readonly Pages pages;
     private static readonly Part keys = new("keys"), drawing = new("drawing"), showing = new("the page");
     private readonly Func<bool> step;
@@ -105,6 +106,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal Timings Timings => timings;
     internal ViewDebugModule ViewDebug => viewDebug;
     internal FeelDebugModule FeelDebug => feelDebug;
+    internal UiControlsDebugModule UiControls => uiControls;
 
     /// <summary>All the words that the page was sent the last time, one after the other, for a test.</summary>
     internal string Sent => System.Text.Encoding.UTF8.GetString(values.Utf8);
@@ -149,7 +151,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         // Intents for the lower-left text & command panel work even while the console has the keys or a scene is loading,
         // and require no --live-debug.
         for (int i = 0; i < update.Input.Length; i++)
+        {
             if (pages.Words.Do(textLog, console, update.Input[i])) console.Touched();
+            uiControls.Hear(update.Input[i]);
+        }
         // The console can open and close while something is loading.
         if (stage.Loading!.IsOpen && console.TakesKeys != typing) Types();
         // The way to another scene has the update to itself.
@@ -357,6 +362,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new FlyingDebugModule(stage.View));
         registrar.Register(viewDebug);
         registrar.Register(feelDebug);
+        registrar.Register(uiControls);
         registrar.Register(new FollowDebugModule(following));
         registrar.Register(new PlantsDebugModule(() => stage));
         registrar.Register(new IslandDebugModule(() => stage));
@@ -391,6 +397,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             EveryGamesPages.Follow(following),
             EveryGamesPages.JumpingAbout(() => jumps, stage.View),
             ViewPage(),
+            ControlsPage(),
             EveryGamesPages.Slow(timings, page => page.Button("Keep the world for 300 ms", "scene.dawdle 300", "Something in the next step takes that long, and is found.")),
         ];
         DeveloperPage[] blows = [EveryGamesPages.Blows(() => stage.Scene.Blows)];
@@ -411,6 +418,11 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         {
             console.Close();
             Types();
+            return true;
+        }
+        if (uiControls.IsOpen)
+        {
+            uiControls.IsOpen = false;
             return true;
         }
         return stage.Back();
@@ -555,7 +567,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         publishedMapSaid = map is null ? "" : panelSaid;
         publishedJournalSaid = journal is null ? "" : panelSaid;
         // The compass is put away with a screen open, which has its own lines up there.
-        bool covered = map is not null || journal is not null || rings || fills || talk is not null || stage.Hands is { IsOpen: true };
+        bool covered = uiControls.IsOpen || map is not null || journal is not null || rings || fills || talk is not null || stage.Hands is { IsOpen: true };
         projection.Publish(values, values.Object(
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
@@ -564,10 +576,11 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("panel", values.String(stage.View.IsUp ? "" : stage.Scene.Panel)),
             ("saving", values.String(stage.Saves.Sign)),
             // The page draws what is open, and the short prompt under the crosshair is for the rest.
-            ("use", values.String(stage.View.IsUp || open is not null || talk is not null || rings || fills || map is not null || journal is not null ? "" : stage.PromptText)),
+            ("use", values.String(stage.View.IsUp || uiControls.IsOpen || open is not null || talk is not null || rings || fills || map is not null || journal is not null ? "" : stage.PromptText)),
             ("talk", pages.Talk.Write(values, talk, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", publishedTalkSaid, talk is null ? "" : stage.Talking!.KeysHelp)),
             ("pack", pages.Pack.Write(values, open, publishedPackSaid, open is null ? "" : stage.Hands!.DoesWhat(open))),
             ("packInMenu", values.Boolean(stage.Scene.PackInMenu)),
+            ("controlsPage", values.Boolean(uiControls.IsOpen)),
             ("commands", pages.Commands.Write(values, quick?.Commands, publishedCommandsSaid, rings ? quick!.KeysHelp : "", rings ? quick!.OpenButtons : null, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", types: !stage.Controls.OnController)),
             // Show the hotbar tray over the pack or once the player opens filling (B / "Fill the hotbar" / dragging), not cluttering Q over the text log.
             ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", publishedFillingSaid, fills ? quick!.KeysHelp : "")),
@@ -578,7 +591,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("words", pages.Words.Write(values, textLog, console, hidden: stage.Loading is { IsOpen: true } && !console.IsOpen)),
             ("open", values.Boolean(covered)),
             // While its places are there to be filled, or the radial/conversation uses 1–8, this row isn't shown.
-            ("hotbar", console.IsOpen || stage.View.IsUp || rings || talk is not null || quick?.Fills is not null && (open is not null || fills) ? values.Null() : pages.Row.Write(values, stage)),
+            ("hotbar", console.IsOpen || stage.View.IsUp || uiControls.IsOpen || rings || talk is not null || quick?.Fills is not null && (open is not null || fills) ? values.Null() : pages.Row.Write(values, stage)),
             ("typingKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Typing, values.String))),
             ("menuKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Menu, values.String))),
             // Somebody may have opened the console from outside, and the page shows it then.
@@ -623,6 +636,13 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         page.Says($"World FOV: {lens.WorldFovDegrees:0.#}° · Hand lens: {(lens.HandFovDegrees > 0 ? $"{lens.HandFovDegrees:0.#}° (fixed)" : $"{lens.EffectiveHandFovDegrees:0.#}° (follows world)")} · Engine Camera Motion: {player.Input.CameraMotion:0.##}");
         page.Says($"Hand frustum at 0.55 m (16:9): ±{framing.HalfWidth:0.000} m × ±{framing.HalfHeight:0.000} m (world: ±{framing.WorldHalfWidth:0.000} m × ±{framing.WorldHalfHeight:0.000} m)");
         page.Says($"Gaze eyes: ({gaze.Eyes.X:0.000}, {gaze.Eyes.Y:0.000}, {gaze.Eyes.Z:0.000}) · Drawn eyes: ({drawn.Position.X:0.000}, {drawn.Position.Y:0.000}, {drawn.Position.Z:0.000}) · Roll: {view.LastRollDegrees:0.00}°");
+    });
+
+    private DeveloperPage ControlsPage() => new("controls", "Page controls", page =>
+    {
+        page.Under("Shared page controls");
+        page.Switch("Show controls showcase", uiControls.IsOpen, "ui.controls on", "ui.controls off",
+            "Displays all six shared RustyWorlds page controls (range, cycler, stepper, select-list, scrollbar, tooltip) on one test page.");
     });
 
     /// <summary>Draws what a developer has switched on, about the player, or about the ground under the view while that flies.</summary>

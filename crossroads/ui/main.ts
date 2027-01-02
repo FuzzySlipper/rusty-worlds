@@ -1,6 +1,7 @@
 import { createLiveDebugHttpTransport, mountDeveloperShell, mountLiveDebugPanel, mountTunablesPanel, type DeveloperShellPanel } from '@rusty-engine/live-debug';
 import { addOptionsMenu } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
+import { mountControls, CONTROLS_CONTRACT, CONTROLS_INTENT } from './controls.js';
 import { mountTabbed } from './menu.js';
 import { mountHands } from './hands.js';
 import { mountNight } from './night.js';
@@ -313,6 +314,8 @@ interface CrossroadsFacts {
   readonly pack: PackFacts | null;
   /** Whether that is a tab of a menu, to try it out. */
   readonly packInMenu: boolean;
+  /** Whether the six-controls showcase test page is open. */
+  readonly controlsPage: boolean;
   /** The ring of commands, or null while it is closed. */
   readonly commands: CommandsFacts | null;
   /** The places of the hotbar and of their own ring, while something can be put there. */
@@ -436,6 +439,26 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     ask: (data) => context.intents?.claim(PACK_INTENT, { kind: 'product-payload', contract: PACK_CONTRACT, data: { ...data } }),
     opened: opened('menu'),
   });
+  const controls = mountControls(root, {
+    input: context.input,
+    opened: (open) => {
+      opened('controls')(open);
+      if (open) {
+        context.ui.setInteractionMode('interface');
+      } else if (!developer.hasKeys() && !typing.hasKeys() && !menu.isOpen() && context.ui.active()) {
+        context.ui.setInteractionMode('gameplay');
+        context.ui.focusGameplay();
+      }
+      follow();
+    },
+    close: () => {
+      context.intents?.claim(CONTROLS_INTENT, {
+        kind: 'product-payload',
+        contract: CONTROLS_CONTRACT,
+        data: { open: false },
+      });
+    },
+  });
   // What is typed on the page is no key of the game.
   const types = (typing: boolean): void => {
     if (typing) context.ui.setInteractionMode('interface');
@@ -522,6 +545,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   escapeLayers.push(
     { back: () => typing.hasKeys() && typing.back() },
     { back: () => developer.hasKeys() && developer.close() },
+    controls,
     { back: () => developer.close() },
     { back: () => typing.back() },
     { back: () => ring.backSliders() },
@@ -552,6 +576,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     if (envelope === null) {
       pack.show(null);
       tabbed.show(null, '');
+      controls.reset();
       commands.show(null);
       filling.show(null);
       map.show(null);
@@ -578,6 +603,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     talk.show(facts.talk);
     pack.show(facts.packInMenu ? null : facts.pack);
     tabbed.show(facts.packInMenu ? facts.pack : null, facts.notice);
+    controls.show(facts.controlsPage);
     commands.show(facts.commands);
     filling.show(facts.filling);
     compass.show(facts.compass);
@@ -625,6 +651,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       developer.dispose();
       pack.dispose();
       tabbed.dispose();
+      controls.dispose();
       commands.dispose();
       filling.dispose();
       map.dispose();
