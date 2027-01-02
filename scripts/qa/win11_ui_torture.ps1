@@ -1,6 +1,6 @@
 param(
     [string]$OutDir = "C:\Users\agent\crew\ui-torture",
-    [string]$DebugUrl = "",
+    [string]$DebugUrl = "http://127.0.0.1:48315",
     [int]$DragIterations = 56,
     [string]$WindowTitle = "Crossroads",
     [string]$StartScene = "street"
@@ -21,48 +21,15 @@ using System.Text;
 using System.Threading;
 
 public static class Win11UiInput {
-    [StructLayout(LayoutKind.Sequential)]
-    public struct RECT { public int Left, Top, Right, Bottom; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct POINT { public int X, Y; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct CURSORINFO {
-        public int cbSize;
-        public int flags;
-        public IntPtr hCursor;
-        public POINT ptScreenPos;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct INPUT {
-        public uint type;
-        public InputUnion U;
-    }
-
-    [StructLayout(LayoutKind.Explicit)]
-    public struct InputUnion {
-        [FieldOffset(0)] public MOUSEINPUT mi;
-        [FieldOffset(0)] public KEYBDINPUT ki;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct MOUSEINPUT {
-        public int dx, dy;
-        public uint mouseData, dwFlags, time;
-        public IntPtr dwExtraInfo;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct KEYBDINPUT {
-        public ushort wVk, wScan;
-        public uint dwFlags, time;
-        public IntPtr dwExtraInfo;
-    }
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] public struct CURSORINFO { public int cbSize; public int flags; public IntPtr hCursor; public POINT ptScreenPos; }
+    [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public InputUnion U; }
+    [StructLayout(LayoutKind.Explicit)] public struct InputUnion { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+    [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
 
     public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int max);
@@ -106,8 +73,7 @@ public static class Win11UiInput {
     }
 
     public static RECT GetClientScreenRect(IntPtr hWnd) {
-        RECT c;
-        GetClientRect(hWnd, out c);
+        RECT c; GetClientRect(hWnd, out c);
         POINT tl = new POINT { X = c.Left, Y = c.Top };
         POINT br = new POINT { X = c.Right, Y = c.Bottom };
         ClientToScreen(hWnd, ref tl);
@@ -125,9 +91,7 @@ public static class Win11UiInput {
     public static void SmoothMove(int x0, int y0, int x1, int y1, int steps, int delayMs) {
         for (int i = 1; i <= steps; i++) {
             double t = (double)i / steps;
-            int x = (int)Math.Round(x0 + (x1 - x0) * t);
-            int y = (int)Math.Round(y0 + (y1 - y0) * t);
-            SetCursorPos(x, y);
+            SetCursorPos((int)Math.Round(x0 + (x1 - x0) * t), (int)Math.Round(y0 + (y1 - y0) * t));
             if (delayMs > 0) Thread.Sleep(delayMs);
         }
     }
@@ -167,7 +131,7 @@ public static class Win11UiInput {
         KeyDown(vk);
         Thread.Sleep(holdMs);
         KeyUp(vk);
-        Thread.Sleep(85);
+        Thread.Sleep(110);
     }
 
     public static void TypeText(string text) {
@@ -194,49 +158,66 @@ public static class Win11UiInput {
         int w = Math.Max(1, r.Right - r.Left);
         int h = Math.Max(1, r.Bottom - r.Top);
         using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
-            using (var g = Graphics.FromImage(bmp)) {
-                g.CopyFromScreen(r.Left, r.Top, 0, 0, new Size(w, h));
-            }
+            using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(r.Left, r.Top, 0, 0, new Size(w, h));
             bmp.Save(path, ImageFormat.Png);
         }
     }
 }
 "@
 
+$execUrl = if ($DebugUrl) { "$($DebugUrl.TrimEnd('/'))/__rusty/product/runtime/debug/execute" } else { "" }
+function Debug-Exec($cmd) {
+    if (-not $execUrl) { return $null }
+    try {
+        return (Invoke-WebRequest -Method Post -Uri $execUrl -ContentType "text/plain; charset=utf-8" -Body $cmd -UseBasicParsing).Content
+    } catch {
+        return "ERR: $($_.Exception.Message)"
+    }
+}
+function Ui-Json($expr) {
+    if (-not $execUrl) { return $null }
+    $raw = Debug-Exec ("engine.ui.eval " + ($expr -replace "`r?`n", " "))
+    try {
+        $outer = $raw | ConvertFrom-Json
+        return ($outer.value | ConvertFrom-Json)
+    } catch {
+        return $null
+    }
+}
+function Count-ApplesFromObserve() {
+    if (-not $execUrl) { return -1 }
+    $raw = Debug-Exec "playtest.observe"
+    if (-not $raw -or $raw.StartsWith("ERR:")) { return -1 }
+    $sum = 0
+    foreach ($m in [regex]::Matches($raw, 'apple,(\d+)')) {
+        $sum += [int]$m.Groups[1].Value
+    }
+    return $sum
+}
 function Run-ConsoleLine($line, $waitMs = 350) {
     [Win11UiInput]::TapKey(0xBF, 40) # '/'
     Start-Sleep -Milliseconds 180
     [Win11UiInput]::TypeText($line)
-    [Win11UiInput]::TapKey(0x0D, 45) # Enter
+    [Win11UiInput]::TapKey(0x0D, 45)
     Start-Sleep -Milliseconds $waitMs
-    [Win11UiInput]::TapKey(0x1B, 40) # Esc closes typing line back to gameplay
-    Start-Sleep -Milliseconds 220
+    [Win11UiInput]::TapKey(0x1B, 40)
+    Start-Sleep -Milliseconds 250
 }
 
 $hwnd = [Win11UiInput]::FindWindowByTitle($WindowTitle)
-if ($hwnd -eq [IntPtr]::Zero) {
-    throw "Could not find visible window matching '$WindowTitle'"
-}
+if ($hwnd -eq [IntPtr]::Zero) { throw "Could not find visible window matching '$WindowTitle'" }
 [Win11UiInput]::ShowWindow($hwnd, 3) | Out-Null
 [Win11UiInput]::SetForegroundWindow($hwnd) | Out-Null
-Start-Sleep -Milliseconds 400
+Start-Sleep -Milliseconds 450
 
 $rect = [Win11UiInput]::GetClientScreenRect($hwnd)
 $W = $rect.Right - $rect.Left
 $H = $rect.Bottom - $rect.Top
 $CX = $rect.Left + [int]($W / 2)
 $CY = $rect.Top + [int]($H / 2)
-Write-Host "Target client area: ${W}x${H} at ($($rect.Left), $($rect.Top))"
 
-$VK_ESC = 0x1B
-$VK_ENTER = 0x0D
-$VK_TAB = 0x09
-$VK_DOWN = 0x28
-$VK_OEM_6 = 0xDD # ']'
-$VK_Q = 0x51
-$VK_I = 0x49
-$VK_Y = 0x59
-$VK_F3 = 0x72
+$VK_ESC = 0x1B; $VK_ENTER = 0x0D; $VK_DOWN = 0x28; $VK_RIGHT = 0x27; $VK_OEM_6 = 0xDD
+$VK_Q = 0x51; $VK_E = 0x45; $VK_I = 0x49; $VK_Y = 0x59; $VK_B = 0x42; $VK_F3 = 0x72
 
 $report = [ordered]@{
     window = "${W}x${H}"
@@ -244,118 +225,187 @@ $report = [ordered]@{
     scene = $StartScene
     dragIterations = $DragIterations
     cursorStates = [ordered]@{}
+    checks = [ordered]@{}
     steps = @()
 }
 
-# Acquire pointer lock cleanly in gameplay.
-[Win11UiInput]::ClickAt($CX, $CY, $false)
-Start-Sleep -Milliseconds 200
-
-# Switch to playable scene (street) via typing console.
-if ($StartScene) {
-    Run-ConsoleLine "start $StartScene" 1100
-    $report.steps += "Switched to scene '$StartScene'"
+# Switch to playable scene cleanly via live-debug if available, otherwise console.
+if ($execUrl -and $StartScene) {
+    [void](Debug-Exec "words.do `"start $StartScene`"")
+    Start-Sleep -Milliseconds 1100
+}
+for ($i = 0; $i -lt 3; $i++) {
+    $st = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var p=document.querySelector(".worlds-pack");return JSON.stringify({pl:!!document.pointerLockElement,m:m&&!m.hidden,p:p&&!p.hidden});})()'
+    if ($st -and $st.pl) { break }
+    if ($st -and ($st.m -or $st.p)) { [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 250 }
+    else { [Win11UiInput]::ClickAt($CX, $CY, $false); Start-Sleep -Milliseconds 250 }
 }
 
 # 1. Baseline gameplay capture
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-00-gameplay.png"))
 $report.cursorStates["gameplay"] = [Win11UiInput]::IsOsCursorShowing()
+$report.steps += "Baseline gameplay captured"
 
-# 2. Escape / Game Menu (verify hammered-brass crest + custom cursor + Settings + Accessibility & Skin)
+# 2. Escape / Game Menu (crest + sparkling cursor + initial focus on Resume)
 [Win11UiInput]::TapKey($VK_ESC)
-Start-Sleep -Milliseconds 420
+Start-Sleep -Milliseconds 450
 [Win11UiInput]::SmoothMove($CX, $CY, $CX + 90, $CY - 40, 8, 12)
 Start-Sleep -Milliseconds 140
+$gm = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var cr=document.querySelector(".worlds-game-menu__crest");var ae=document.activeElement;return JSON.stringify({open:m&&!m.hidden,crestW:cr?cr.naturalWidth:0,focus:ae?ae.textContent.trim():""});})()'
+$report.checks["gameMenuOpen"] = ($null -ne $gm -and $gm.open)
+$report.checks["gameMenuCrestLoaded"] = ($null -ne $gm -and $gm.crestW -gt 0)
+$report.checks["gameMenuFocusResume"] = ($null -ne $gm -and $gm.focus -like "Resume*")
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-01-game-menu.png"))
 $report.cursorStates["gameMenu"] = [Win11UiInput]::IsOsCursorShowing()
-$report.steps += "Opened Game Menu via real Esc"
 
-# Navigate to Settings: Resume(0) -> Save(1) -> Load(2) -> Settings(3)
+# ArrowDown x3 + Enter -> Settings
 [Win11UiInput]::TapKey($VK_DOWN, 40)
 [Win11UiInput]::TapKey($VK_DOWN, 40)
 [Win11UiInput]::TapKey($VK_DOWN, 40)
 [Win11UiInput]::TapKey($VK_ENTER, 50)
 Start-Sleep -Milliseconds 380
+$setChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var tips=document.querySelectorAll(".worlds-game-menu__setting[data-tooltip]").length;return JSON.stringify({cls:m?m.className:"",inlineTooltips:tips});})()'
+$report.checks["settingsArrowEnter"] = ($null -ne $setChk -and $setChk.cls -match "is-settings")
+$report.checks["settingsNoDupTooltips"] = ($null -ne $setChk -and $setChk.inlineTooltips -eq 0)
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02-settings.png"))
 
-# Cycle Settings tabs with ']' to Accessibility & Skin (Gameplay -> Graphics -> Audio -> Accessibility)
-[Win11UiInput]::TapKey($VK_OEM_6, 40)
-Start-Sleep -Milliseconds 150
-[Win11UiInput]::TapKey($VK_OEM_6, 40)
-Start-Sleep -Milliseconds 150
-[Win11UiInput]::TapKey($VK_OEM_6, 40)
-Start-Sleep -Milliseconds 300
+# Tab cycle to Accessibility & Skin (brass sliders!)
+[Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 140
+[Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 140
+[Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 320
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02b-settings-access.png"))
-$report.steps += "Opened Settings via ArrowDown+Enter and cycled tabs to Accessibility & Skin"
 
-# Esc twice: Settings -> Main -> Gameplay
-[Win11UiInput]::TapKey($VK_ESC)
-Start-Sleep -Milliseconds 220
-[Win11UiInput]::TapKey($VK_ESC)
-Start-Sleep -Milliseconds 280
+# Live-swap skin to Dark Stone (Dagger preset) and capture, then restore Tavern Brass
+$skinNext = Ui-Json '(function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var b=r&&r.querySelectorAll("button")[1];if(b)b.click();return JSON.stringify({preset:document.documentElement.getAttribute("data-worlds-preset")});})()'
+Start-Sleep -Milliseconds 260
+$report.checks["skinSwappedStone"] = ($null -ne $skinNext -and $skinNext.preset -eq "stone")
+[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02c-skin-stone.png"))
+[void](Debug-Exec 'engine.ui.eval (function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var b=r&&r.querySelectorAll("button")[0];if(b)b.click();return "ok";})()')
+Start-Sleep -Milliseconds 200
+
+# Exit Settings -> Main -> Gameplay
+[Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 240
+[Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 320
 
 # 3. Character Sheet (Y)
-[Win11UiInput]::TapKey($VK_Y)
-Start-Sleep -Milliseconds 380
+[Win11UiInput]::TapKey($VK_Y); Start-Sleep -Milliseconds 400
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-03-character.png"))
 $report.cursorStates["character"] = [Win11UiInput]::IsOsCursorShowing()
-$report.steps += "Opened Character Sheet via Y"
-[Win11UiInput]::TapKey($VK_ESC)
-Start-Sleep -Milliseconds 280
+[Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 300
 
 # 4. Quest Journal (F3)
-[Win11UiInput]::TapKey($VK_F3)
-Start-Sleep -Milliseconds 380
+[Win11UiInput]::TapKey($VK_F3); Start-Sleep -Milliseconds 400
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-04-journal.png"))
-$report.steps += "Opened Quest Journal via F3"
-[Win11UiInput]::TapKey($VK_ESC)
-Start-Sleep -Milliseconds 280
+[Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 300
 
-# 5. Radial Menu (hold Q, sweep 360 degrees across wedges, return to center deadzone, release)
+# 5. Radial Menu (hold Q across PointerLockLoss, sweep 360 degrees, release in deadzone)
 [Win11UiInput]::SetCursorPos($CX, $CY)
 [Win11UiInput]::KeyDown($VK_Q)
-Start-Sleep -Milliseconds 420
+Start-Sleep -Milliseconds 460
 $rad = [int]([Math]::Min($W, $H) * 0.22)
+$radOpenNe = $false
 for ($deg = 0; $deg -lt 360; $deg += 45) {
     $a = $deg * [Math]::PI / 180.0
     $tx = $CX + [int]($rad * [Math]::Sin($a))
     $ty = $CY - [int]($rad * [Math]::Cos($a))
     [Win11UiInput]::SmoothMove($CX, $CY, $tx, $ty, 5, 12)
-    Start-Sleep -Milliseconds 70
+    Start-Sleep -Milliseconds 85
     if ($deg -eq 45) {
+        $rq = Ui-Json '(function(){var c=document.querySelector(".worlds-commands");return JSON.stringify({open:c&&!c.hidden,title:c&&c.querySelector(".title").textContent,pl:!!document.pointerLockElement});})()'
+        $radOpenNe = ($null -ne $rq -and $rq.open -and $rq.title -eq "Commands")
         [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-05-radial.png"))
         $report.cursorStates["radial"] = [Win11UiInput]::IsOsCursorShowing()
     }
+    if ($deg -eq 225) {
+        [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-05a-radial-sw.png"))
+    }
 }
 [Win11UiInput]::SmoothMove($CX + $rad, $CY, $CX, $CY, 6, 12)
-Start-Sleep -Milliseconds 80
+Start-Sleep -Milliseconds 100
 [Win11UiInput]::KeyUp($VK_Q)
 Start-Sleep -Milliseconds 260
-$report.steps += "Held Q Radial, swept 360 degrees (8 wedges), cancelled in deadzone on release"
-
-# Rapid Radial hold/release stress (10x)
-for ($k = 0; $k -lt 10; $k++) {
-    [Win11UiInput]::KeyDown($VK_Q)
-    Start-Sleep -Milliseconds 60
-    [Win11UiInput]::KeyUp($VK_Q)
-    Start-Sleep -Milliseconds 60
+$rqAfter = Ui-Json '(function(){var c=document.querySelector(".worlds-commands");return JSON.stringify({open:c&&!c.hidden});})()'
+$report.checks["radialQStayedOpenDuringHold"] = $radOpenNe
+$report.checks["radialQDeadzoneStaysOpen"] = ($null -ne $rqAfter -and $rqAfter.open)
+if ($rqAfter -and $rqAfter.open) {
+    [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 260
 }
-$report.steps += "Rapid Radial open/close stress 10x"
+# 10x rapid Q stress (open + Esc close)
+for ($k = 0; $k -lt 10; $k++) {
+    [Win11UiInput]::KeyDown($VK_Q); Start-Sleep -Milliseconds 85; [Win11UiInput]::KeyUp($VK_Q); Start-Sleep -Milliseconds 85
+    [Win11UiInput]::TapKey($VK_ESC, 35)
+}
+$rqStress = Ui-Json '(function(){var c=document.querySelector(".worlds-commands");return JSON.stringify({closed:c&&c.hidden,pl:!!document.pointerLockElement});})()'
+$report.checks["radialQ10xClean"] = ($null -ne $rqStress -and $rqStress.closed)
 
-# 6. Walk to the street barrel, open it, and search it so real Pack <-> Barrel transfer opens with 20 apples!
+# 6. Walk to barrel, open it, test REAL Hold-E Barrel Radial, then search barrel for real 2-side DnD!
 if ($StartScene -eq "street") {
-    Run-ConsoleLine "go barrel" 400
-    Start-Sleep -Milliseconds 3200
-    Run-ConsoleLine "open barrel" 350
-    Run-ConsoleLine "search barrel" 450
-    $report.steps += "Walked to street barrel, opened and searched it (real 2-side transfer)"
+    [void](Debug-Exec 'words.do "go barrel"')
+    Start-Sleep -Milliseconds 3400
+    [void](Debug-Exec 'words.do "open barrel"')
+    Start-Sleep -Milliseconds 400
+    # Close search if open barrel opened it, so we can test Hold-E radial on the barrel!
+    $ps = Ui-Json '(function(){var p=document.querySelector(".worlds-pack");return JSON.stringify({open:p&&!p.hidden});})()'
+    if ($ps -and $ps.open) { [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 300 }
+    [Win11UiInput]::KeyDown($VK_E)
+    Start-Sleep -Milliseconds 700
+    $re = Ui-Json '(function(){var c=document.querySelector(".worlds-commands");return JSON.stringify({open:c&&!c.hidden,title:c&&c.querySelector(".title").textContent});})()'
+    $report.checks["barrelHoldERadialOpen"] = ($null -ne $re -and $re.open -and $re.title -eq "Barrel")
+    [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-05b-radial-barrel.png"))
+    [Win11UiInput]::KeyUp($VK_E); Start-Sleep -Milliseconds 200
+    if ($re -and $re.open) { [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 250 }
+
+    [void](Debug-Exec 'words.do "search barrel"')
+    Start-Sleep -Milliseconds 450
 } else {
-    [Win11UiInput]::TapKey($VK_I)
-    Start-Sleep -Milliseconds 420
+    [Win11UiInput]::TapKey($VK_I); Start-Sleep -Milliseconds 420
 }
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-06-inventory.png"))
 $report.cursorStates["inventory"] = [Win11UiInput]::IsOsCursorShowing()
 
+# Hotbar filling mode capture
+[Win11UiInput]::TapKey($VK_B); Start-Sleep -Milliseconds 300
+[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-05c-hotbar-fill.png"))
+[Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 250
+
+# Reopen search barrel if B closed it
+if ($StartScene -eq "street") {
+    $ps2 = Ui-Json '(function(){var p=document.querySelector(".worlds-pack");return JSON.stringify({open:p&&!p.hidden});})()'
+    if (-not ($ps2 -and $ps2.open)) {
+        [void](Debug-Exec 'words.do "search barrel"')
+        Start-Sleep -Milliseconds 400
+    }
+}
+
+$applesBefore = Count-ApplesFromObserve
+$slotRects = Ui-Json '(function(){var sides=[].slice.call(document.querySelectorAll(".worlds-pack .side"));var left=sides[0]?sides[0].querySelector(".place:not(.empty)"):null;var right=sides[1]?sides[1].querySelectorAll(".place.empty")[1]:null;var lr=left?left.getBoundingClientRect():null;var rr=right?right.getBoundingClientRect():null;return JSON.stringify({l:lr,r:rr});})()'
+$sx0 = if ($slotRects -and $slotRects.l) { $rect.Left + [int]($slotRects.l.left + $slotRects.l.width / 2) } else { $CX - [int]($W * 0.18) }
+$sy0 = if ($slotRects -and $slotRects.l) { $rect.Top + [int]($slotRects.l.top + $slotRects.l.height / 2) } else { $CY - [int]($H * 0.12) }
+$txValid = if ($slotRects -and $slotRects.r) { $rect.Left + [int]($slotRects.r.left + $slotRects.r.width / 2) } else { $CX + [int]($W * 0.12) }
+$tyValid = if ($slotRects -and $slotRects.r) { $rect.Top + [int]($slotRects.r.top + $slotRects.r.height / 2) } else { $CY - [int]($H * 0.12) }
+
+# Capture invalid crimson cursor mid-drag
+[Win11UiInput]::SetCursorPos($sx0, $sy0); Start-Sleep -Milliseconds 30
+[Win11UiInput]::SendMouseFlag([Win11UiInput]::MOUSEEVENTF_LEFTDOWN); Start-Sleep -Milliseconds 40
+[Win11UiInput]::SmoothMove($sx0, $sy0, $rect.Left + 80, $rect.Top + 80, 8, 12)
+Start-Sleep -Milliseconds 120
+[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-07-dnd-invalid.png"))
+$report.cursorStates["dndInvalid"] = [Win11UiInput]::IsOsCursorShowing()
+
+# Move to valid emerald+gold target slot and capture brass fist cursor
+[Win11UiInput]::SmoothMove($rect.Left + 80, $rect.Top + 80, $txValid, $tyValid, 8, 12)
+Start-Sleep -Milliseconds 120
+[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-07b-dnd-valid.png"))
+$report.cursorStates["dndValid"] = [Win11UiInput]::IsOsCursorShowing()
+
+# Esc mid-drag cancels cleanly without closing Pack
+[Win11UiInput]::TapKey($VK_ESC, 35)
+[Win11UiInput]::SendMouseFlag([Win11UiInput]::MOUSEEVENTF_LEFTUP)
+Start-Sleep -Milliseconds 180
+$escDragChk = Ui-Json '(function(){var p=document.querySelector(".worlds-pack");var g=p?p.querySelector(".in-hand"):null;return JSON.stringify({packOpen:p&&!p.hidden,ghostHidden:g?g.hidden:true});})()'
+$report.checks["escMidDragKeepsPackOpen"] = ($null -ne $escDragChk -and $escDragChk.packOpen -and $escDragChk.ghostHidden)
+
+# 56x real-OS DnD torture across corners, edges, outside window, right-click, Q, Esc (re-opens nothing, never loses items)
 $corners = New-Object System.Collections.ArrayList
 [void]$corners.Add(@(($rect.Left + 8), ($rect.Top + 8)))
 [void]$corners.Add(@(($rect.Right - 8), ($rect.Top + 8)))
@@ -366,53 +416,44 @@ $corners = New-Object System.Collections.ArrayList
 [void]$corners.Add(@($CX, ($rect.Top + 20)))
 [void]$corners.Add(@($CX, ($rect.Bottom - 12)))
 
-# Barrel apples start in the upper-left slot of the right-hand container panel (or left/center panel)
-$srcX = $CX + [int]($W * 0.04)
-$srcY = $CY - [int]($H * 0.14)
-
 for ($i = 0; $i -lt $DragIterations; $i++) {
-    $sx = $srcX + (($i % 2) * 84)
-    $sy = $srcY
+    $sx = $sx0 + (($i % 2) * 80)
+    $sy = $sy0
     $mode = $i % 5
-
-    [Win11UiInput]::SetCursorPos($sx, $sy)
-    Start-Sleep -Milliseconds 20
-    [Win11UiInput]::SendMouseFlag([Win11UiInput]::MOUSEEVENTF_LEFTDOWN)
-    Start-Sleep -Milliseconds 35
-
+    [Win11UiInput]::SetCursorPos($sx, $sy); Start-Sleep -Milliseconds 18
+    [Win11UiInput]::SendMouseFlag([Win11UiInput]::MOUSEEVENTF_LEFTDOWN); Start-Sleep -Milliseconds 30
     $dest = $corners[$i % $corners.Count]
-    [Win11UiInput]::SmoothMove($sx, $sy, [int]$dest[0], [int]$dest[1], 7, 10)
-    if ($i -eq 1) {
-        [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-07-dnd-mid-drag.png"))
-    }
-
+    [Win11UiInput]::SmoothMove($sx, $sy, [int]$dest[0], [int]$dest[1], 6, 8)
     if ($mode -eq 0) {
-        # Right-click mid-drag (always cancels safely without toggling Fly or closing Pack)
-        [Win11UiInput]::SendMouseFlag([Win11UiInput]::MOUSEEVENTF_RIGHTDOWN)
-        Start-Sleep -Milliseconds 25
+        [Win11UiInput]::SendMouseFlag([Win11UiInput]::MOUSEEVENTF_RIGHTDOWN); Start-Sleep -Milliseconds 20
         [Win11UiInput]::SendMouseFlag([Win11UiInput]::MOUSEEVENTF_RIGHTUP)
         [Win11UiInput]::SendMouseFlag([Win11UiInput]::MOUSEEVENTF_LEFTUP)
     } elseif ($mode -eq 1) {
-        # Q hotkey mid-drag
-        [Win11UiInput]::TapKey($VK_Q, 30)
+        [Win11UiInput]::TapKey($VK_Q, 28)
         [Win11UiInput]::SendMouseFlag([Win11UiInput]::MOUSEEVENTF_LEFTUP)
     } else {
-        # Release in corner / screen edge / outside window
         [Win11UiInput]::SendMouseFlag([Win11UiInput]::MOUSEEVENTF_LEFTUP)
     }
-    Start-Sleep -Milliseconds 45
+    Start-Sleep -Milliseconds 35
 }
-
-[Win11UiInput]::SmoothMove($CX + 180, $CY, $CX, $CY, 5, 10)
+Start-Sleep -Milliseconds 250
+$applesAfter = Count-ApplesFromObserve
+$postDrag = Ui-Json '(function(){var p=document.querySelector(".worlds-pack");var g=p?p.querySelector(".in-hand"):null;return JSON.stringify({packOpen:p&&!p.hidden,ghostHidden:g?g.hidden:true});})()'
+$report.checks["applesBefore"] = $applesBefore
+$report.checks["applesAfter"] = $applesAfter
+$report.checks["itemsConserved"] = ($applesBefore -ge 0 -and $applesBefore -eq $applesAfter)
+$report.checks["noStuckGhostAfterTorture"] = ($null -ne $postDrag -and $postDrag.ghostHidden)
+[Win11UiInput]::SmoothMove($CX + 180, $CY, $sx0, $sy0, 5, 10)
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-08-inventory-after-torture.png"))
-$report.steps += "Executed $DragIterations real-OS drag-and-drop torture iterations over corners/edges/off-window/right-click/Q"
+$report.cursorStates["postTorture"] = [Win11UiInput]::IsOsCursorShowing()
 
 # Close Pack cleanly via Esc
-[Win11UiInput]::TapKey($VK_ESC)
-Start-Sleep -Milliseconds 300
+[Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 350
+$finalState = Ui-Json '(function(){var q=function(s){var e=document.querySelector(s);return e?!e.hidden:false};return JSON.stringify({pack:q(".worlds-pack"),cmd:q(".worlds-commands"),menu:q(".worlds-game-menu"),char:q(".worlds-character"),jour:q(".worlds-journal"),pl:!!document.pointerLockElement});})()'
+$report.checks["cleanPostClose"] = ($null -ne $finalState -and -not $finalState.pack -and -not $finalState.cmd -and -not $finalState.menu -and -not $finalState.char -and -not $finalState.jour)
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-09-post-close.png"))
 $report.finished = (Get-Date).ToString("o")
 
 $reportPath = Join-Path $OutDir "win11-torture-report.json"
 $report | ConvertTo-Json -Depth 6 | Set-Content -Path $reportPath -Encoding ASCII
-Write-Host "Torture run complete. Report: $reportPath"
+Write-Host (Get-Content $reportPath -Raw)

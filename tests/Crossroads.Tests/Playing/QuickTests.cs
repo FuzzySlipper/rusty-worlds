@@ -464,6 +464,36 @@ public sealed class QuickTests
         Assert.NotEqual(7, fills.Place);
     });
 
+    /// <summary>Unlocking pointer lock to draw the radial emits <see cref="InputClearReason.PointerLockLoss"/>; the radial stays open for page keyup/let-go, while <see cref="InputClearReason.FocusLoss"/> still cancels it.</summary>
+    [Fact]
+    public void Pointer_lock_loss_keeps_a_held_radial_open_until_let_go_while_focus_loss_cancels_it() => InTheWindow("street", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(10);
+        // Hold Q, then receive PointerLockLoss as desktop-shell sends on setCursorMode('unlocked').
+        window.Send(Window.Edge(KeyboardControl.KeyQ, InputEdge.Pressed));
+        window.Update(1);
+        Assert.True(stage.Quick!.Commands.IsOpen);
+        Assert.Contains("KeyQ", product.Sent);
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Clear, ClearReason = InputClearReason.PointerLockLoss });
+        window.Update(2);
+        Assert.True(stage.Quick.Commands.IsOpen);
+        // Sweep to Pause and let go via the unlocked UI page.
+        window.Send(Page("commands", new { act = "point", line = 4, words = "Pause" }));
+        window.Send(Page("commands", new { act = "let-go" }));
+        window.Update(1);
+        Assert.False(stage.Quick.Commands.IsOpen);
+        Assert.True(stage.Paused);
+        Assert.Null(stage.Ask(new("pause")));
+        // Focus loss (e.g. Alt-Tab) still cancels and closes a held radial cleanly.
+        window.Send(Window.Edge(KeyboardControl.KeyQ, InputEdge.Pressed));
+        window.Update(1);
+        Assert.True(stage.Quick.Commands.IsOpen);
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Clear, ClearReason = InputClearReason.FocusLoss });
+        window.Update(1);
+        Assert.False(stage.Quick.Commands.IsOpen);
+    });
+
     private static Crossroads.Street.Street Street(Stage stage) => ((StreetScene)stage.Scene).Street;
 
     private static bool NoStep() => throw new InvalidOperationException("It takes no time.");

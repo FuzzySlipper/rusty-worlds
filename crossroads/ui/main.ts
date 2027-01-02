@@ -198,7 +198,9 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   let free = false;
   let loads = false;
   const cover = (): void => typing.setCovered(loads || [...shown].some((name) => name !== 'talk'));
-  const follow = (): void => {
+  const anyUiModal = (): boolean =>
+    gameMenu.isOpen() || characterOpen || questOverlayOpen || developer.hasKeys() || typing.hasKeys() || menu.isOpen();
+  const follow = (wantFocus = true): void => {
     cover();
     const shouldFree = shown.size > 0;
     if (free === shouldFree) return;
@@ -211,7 +213,9 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       cursor.reset();
       cursor.setActive(false);
     }
-    if (context.ui.interactionMode() === 'gameplay' && context.ui.active()) context.ui.focusGameplay();
+    if (!free && wantFocus && context.ui.interactionMode() === 'gameplay' && context.ui.active()) {
+      context.ui.focusGameplay();
+    }
     syncQuestTracker();
   };
   const opened = (name: string) => (open: boolean): void => {
@@ -222,6 +226,15 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const openedDeferred = (name: string) => (open: boolean): void => {
     if (open) shown.add(name);
     else shown.delete(name);
+  };
+  const exitInterface = (name: string): void => {
+    shown.delete(name);
+    const resumeGameplay = shown.size === 0 && !anyUiModal() && context.ui.active();
+    if (resumeGameplay) {
+      // Switch interaction mode BEFORE clearing free/pointer-lock so follow() calls focusGameplay() ONCE.
+      context.ui.setInteractionMode('gameplay');
+    }
+    follow(resumeGameplay);
   };
 
   // 5. Hotbar, Pack, Equipment & Transfer (wired to custom cursor & bulletproof drag guards)
@@ -247,14 +260,13 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const controls = mountControls(root, {
     input: context.input,
     opened: (open) => {
-      openedDeferred('controls')(open);
       if (open) {
+        shown.add('controls');
         context.ui.setInteractionMode('interface');
-      } else if (!developer.hasKeys() && !typing.hasKeys() && !menu.isOpen() && !gameMenu.isOpen() && context.ui.active()) {
-        context.ui.setInteractionMode('gameplay');
-        context.ui.focusGameplay();
+        follow(false);
+      } else {
+        exitInterface('controls');
       }
-      follow();
     },
     close: () => {
       context.intents?.claim(CONTROLS_INTENT, {
@@ -333,7 +345,14 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     ask: (data) => {
       if (data.act === 'close' || data.act === 'back') setQuestOverlay(false);
     },
-    opened: opened('questOverlay'),
+    opened: (open) => {
+      if (open) {
+        shown.add('questOverlay');
+        follow(false);
+      } else {
+        exitInterface('questOverlay');
+      }
+    },
     types,
     onPinQuest: (id) => {
       trackedQuestId = id;
@@ -366,21 +385,24 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     if (on) {
       characterSheet.show(null);
       characterOpen = false;
-      opened('character')(false);
-      renderQuestOverlay();
+      shown.delete('character');
       context.ui.setInteractionMode('interface');
+      renderQuestOverlay();
     } else {
       questOverlay.show(null);
-      if (!free && !gameMenu.isOpen() && !developer.hasKeys() && !typing.hasKeys() && !menu.isOpen() && context.ui.active()) {
-        context.ui.setInteractionMode('gameplay');
-        context.ui.focusGameplay();
-      }
     }
   };
 
   // 8. Character Sheet (Y / F2 or Game Menu)
   const characterSheet = mountCharacter(root, {
-    opened: opened('character'),
+    opened: (open) => {
+      if (open) {
+        shown.add('character');
+        follow(false);
+      } else {
+        exitInterface('character');
+      }
+    },
     onClose: () => setCharacterOpen(false),
     onSelectGear: () => {
       setCharacterOpen(false);
@@ -396,14 +418,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     characterOpen = on;
     if (on) {
       setQuestOverlay(false);
-      characterSheet.show(buildCharacterFacts(lastScene, lastTime, lastPack));
       context.ui.setInteractionMode('interface');
+      characterSheet.show(buildCharacterFacts(lastScene, lastTime, lastPack));
     } else {
       characterSheet.show(null);
-      if (!free && !gameMenu.isOpen() && !developer.hasKeys() && !typing.hasKeys() && !menu.isOpen() && context.ui.active()) {
-        context.ui.setInteractionMode('gameplay');
-        context.ui.focusGameplay();
-      }
     }
   };
 
@@ -449,8 +467,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
         prefs,
         applyPrefs,
         () => {
-          gameMenu.close();
           menu.open();
+          gameMenu.close();
         },
         resetPrefs,
       ),
@@ -460,13 +478,13 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const gameMenu = mountGameMenu(root, {
     input: context.input,
     opened: (open) => {
-      opened('gameMenu')(open);
       if (open) {
+        shown.add('gameMenu');
         cursor.clearOverrides();
         context.ui.setInteractionMode('interface');
-      } else if (!free && !characterOpen && !questOverlayOpen && !developer.hasKeys() && !typing.hasKeys() && !menu.isOpen() && context.ui.active()) {
-        context.ui.setInteractionMode('gameplay');
-        context.ui.focusGameplay();
+        follow(false);
+      } else {
+        exitInterface('gameMenu');
       }
     },
     onResume: () => {},
@@ -494,7 +512,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       subtitle: 'Tavern Brass Reference UI',
       hasUnsaved: true,
       slots: buildSaveSlots(lastScene, lastTime),
-      settingsTabs: buildSettingsTabs(prefs, applyPrefs, () => { gameMenu.close(); menu.open(); }, resetPrefs),
+      settingsTabs: buildSettingsTabs(prefs, applyPrefs, () => { menu.open(); gameMenu.close(); }, resetPrefs),
       controlsGroups: CROSSROADS_CONTROLS_GROUPS,
     },
   });
