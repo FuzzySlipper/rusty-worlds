@@ -3,6 +3,7 @@ using Crossroads.Residents;
 using Crossroads.Tests.Scenes;
 using Crossroads.Tests.Towns;
 using Crossroads.Towns;
+using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Residents;
 using RustyWorlds.Towns;
@@ -50,7 +51,61 @@ public sealed class CrossroadsResidentsTests
         ValidationReport report = CrossroadsWardrobe.Validate([CrossroadsWardrobe.CreateOldVillageSpec()], MissingOneFar);
 
         Assert.False(report.IsValid);
-        Assert.Contains(report.Errors, e => e.Scope == "cut:weaver" && e.Message.Contains("people/weaver-far.glb", StringComparison.Ordinal));
+        ValidationIssue error = Assert.Single(report.Errors);
+        Assert.Equal("cut:weaver", error.Scope);
+        Assert.Contains("people/weaver-far.glb", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WardrobeAssetLayout_WholeBody_validates_catalog_with_zero_warnings_and_plans_near_and_far_glbs_through_real_engine()
+    {
+        WardrobeAssetLayout layout = CrossroadsWardrobe.AssetLayout;
+
+        // WholeBody layout omits every multi-part delegate and FitPieces hook while wiring Near/Far cut meshes directly.
+        Assert.Null(layout.FaceModel);
+        Assert.Null(layout.FaceTexture);
+        Assert.Null(layout.FaceDryTexture);
+        Assert.Null(layout.HairModel);
+        Assert.Null(layout.FabricTexture);
+        Assert.Null(layout.TrimTexture);
+        Assert.Null(layout.HatModel);
+        Assert.Null(layout.HatTexture);
+        Assert.Null(layout.BeardModel);
+        Assert.Null(layout.EyeTexture);
+        Assert.Null(layout.FitPieces);
+        Assert.NotNull(layout.FarCutModel);
+
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            List<ValidationIssue> issues = [];
+            WardrobeValidator.ValidateCatalog(
+                CrossroadsWardrobe.Catalog,
+                layout,
+                CrossroadsWardrobe.AssetExistsInContent(engine),
+                issues);
+
+            // All four custom frames (tall-man, short-man, short-woman, tall-woman) pass with 0 errors AND 0 warnings.
+            Assert.Empty(issues);
+
+            IReadOnlyList<DrawnPerson> cast = CrossroadsWardrobe.GenerateCast(CrossroadsWardrobe.CreateOldVillageSpec());
+            foreach (DrawnPerson resident in cast)
+            {
+                PersonAssemblyPlan nearPlan = PieceAssemblyPlanner.Plan(CrossroadsWardrobe.Catalog, layout, resident, PersonLod.Near);
+                PersonAssemblyPlan farPlan = PieceAssemblyPlanner.Plan(CrossroadsWardrobe.Catalog, layout, resident, PersonLod.Far);
+
+                PieceSpec nearPiece = Assert.Single(nearPlan.Pieces);
+                Assert.Equal(PersonPieceSlot.Coat, nearPiece.Slot);
+                Assert.Equal($"people/{resident.Cut}.glb", nearPiece.MeshPath);
+
+                PieceSpec farPiece = Assert.Single(farPlan.Pieces);
+                Assert.Equal(PersonPieceSlot.Coat, farPiece.Slot);
+                Assert.Equal($"people/{resident.Cut}-far.glb", farPiece.MeshPath);
+
+                using ContentReference nearRef = engine.Content.OpenReference(new(nearPiece.MeshPath));
+                using ContentReference farRef = engine.Content.OpenReference(new(farPiece.MeshPath));
+            }
+        });
     }
 
     [Fact]
@@ -298,7 +353,7 @@ public sealed class CrossroadsResidentsTests
     }
 
     [Fact]
-    public void PieceAssemblyPlanner_enforces_lod_hysteresis_fit_pieces_hook_and_far_first_preloads()
+    public void PieceAssemblyPlanner_enforces_lod_hysteresis_whole_body_far_cut_and_far_first_preloads()
     {
         PersonLodTuning tuning = CrossroadsWardrobe.DefaultLodTuning;
 
@@ -310,11 +365,12 @@ public sealed class CrossroadsResidentsTests
         Assert.Equal(PersonLod.Near, CrossroadsWardrobe.ChooseLod(PersonLod.Far, 18.5f * 18.5f, tuning));
         Assert.Null(CrossroadsWardrobe.ChooseLod(PersonLod.Far, 120f * 120f, tuning));
 
+        Assert.Null(CrossroadsWardrobe.AssetLayout.FitPieces);
+
         PlacePeopleSpec spec = CrossroadsWardrobe.CreateOldVillageSpec();
         IReadOnlyList<DrawnPerson> cast = CrossroadsWardrobe.GenerateCast(spec);
 
-        // FitPieces collapses Crossroads' whole-body GLBs to one complete figure per resident at both Near and Far,
-        // removing unsupported build/hat-seat morphs so no overlapping figures are ever emitted across slots.
+        // WholeBody + FarCutModel emits a single whole-body Coat piece per resident at both Near and Far without FitPieces hacks.
         foreach (DrawnPerson resident in cast)
         {
             PersonAssemblyPlan nearPlan = CrossroadsWardrobe.PlanAssembly(resident, PersonLod.Near);
@@ -323,12 +379,12 @@ public sealed class CrossroadsResidentsTests
             PieceSpec nearBody = Assert.Single(nearPlan.Pieces);
             Assert.Equal(PersonPieceSlot.Coat, nearBody.Slot);
             Assert.Equal(CrossroadsWardrobe.NearModel(resident.Cut), nearBody.MeshPath);
-            Assert.Empty(nearBody.MorphTargets);
+            Assert.Equal([resident.Build], nearBody.MorphTargets);
 
             PieceSpec farBody = Assert.Single(farPlan.Pieces);
             Assert.Equal(PersonPieceSlot.Coat, farBody.Slot);
             Assert.Equal(CrossroadsWardrobe.FarModel(resident.Cut), farBody.MeshPath);
-            Assert.Empty(farBody.MorphTargets);
+            Assert.Equal([resident.Build], farBody.MorphTargets);
         }
 
         // Verify exact asset mappings for pinned residents and confirm traits remain metadata without duplicate body meshes.
@@ -406,6 +462,67 @@ public sealed class CrossroadsResidentsTests
             Assert.Contains("guest_bed", u.Reason, StringComparison.Ordinal);
         });
         Assert.Equal(9, afterFire.Assigned.Count);
+    }
+
+    [Fact]
+    public void WorkplaceMatcher_requirePreferredBuildingKind_reports_smith_unplaced_when_smithy_is_unavailable_while_default_falls_back()
+    {
+        LaidTowns towns = new();
+        LaidTown laid = OldVillage.Lay(Vector3.Zero);
+        towns.Add(laid);
+        Town town = new RustyWorlds.Towns.Towns(towns, new NoTownRules())[laid.Name];
+
+        IReadOnlyList<DrawnPerson> cast = CrossroadsWardrobe.GenerateCast(CrossroadsWardrobe.CreateOldVillageSpec());
+
+        // Sanity check: while the smithy (building 2) stands, Finn the smith lands there under both modes.
+        WorkplaceReport initial = WorkplaceMatcher.Match(
+            cast,
+            CrossroadsWardrobe.Catalog,
+            town.Buildings,
+            CrossroadsWardrobe.WorkplaceGoods,
+            requirePreferredBuildingKind: true);
+        Assert.True(initial.AllPlaced);
+        Assert.Equal("smithy", initial.Assigned.Single(a => a.PersonId == "finn").BuildingKind);
+
+        // Burn the smithy (building 2) so no "smithy" offers Good.Work, while the barn, shop, bakery, guardhouse, and open posts still do.
+        town.Say(towns.Burn(laid.Name, 2, burnt: true));
+
+        // Strict mode: Finn is reported Unplaced rather than reassigned into an unrelated building like the barn.
+        WorkplaceReport strictAfterBurn = WorkplaceMatcher.Match(
+            cast,
+            CrossroadsWardrobe.Catalog,
+            town.Buildings,
+            CrossroadsWardrobe.WorkplaceGoods,
+            requirePreferredBuildingKind: true);
+        Assert.False(strictAfterBurn.AllPlaced);
+        UnplacedWorker unplacedSmith = Assert.Single(strictAfterBurn.Unplaced);
+        Assert.Equal("finn", unplacedSmith.PersonId);
+        Assert.Equal("smith", unplacedSmith.Trade);
+        Assert.Equal("work", unplacedSmith.WorkplaceGood);
+        Assert.Contains("smithy", unplacedSmith.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain(strictAfterBurn.Assigned, a => a.PersonId == "finn");
+        Assert.Equal(10, strictAfterBurn.Assigned.Count);
+
+        // Default mode (requirePreferredBuildingKind: false): Finn still falls back to another building offering Good.Work.
+        WorkplaceReport fallbackAfterBurn = WorkplaceMatcher.Match(
+            cast,
+            CrossroadsWardrobe.Catalog,
+            town.Buildings,
+            CrossroadsWardrobe.WorkplaceGoods);
+        Assert.True(fallbackAfterBurn.AllPlaced, string.Join('\n', fallbackAfterBurn.Unplaced.Select(u => $"{u.PersonId}: {u.Reason}")));
+        Assert.Empty(fallbackAfterBurn.Unplaced);
+        WorkplaceAssignment fallbackSmith = fallbackAfterBurn.Assigned.Single(a => a.PersonId == "finn");
+        Assert.NotEqual("smithy", fallbackSmith.BuildingKind);
+        Assert.Equal(11, fallbackAfterBurn.Assigned.Count);
+
+        // Same behaviour when the smithy building is removed outright from Town.Buildings.
+        Building[] withoutSmithy = [.. town.Buildings.Where(b => !string.Equals(b.Kind, "smithy", StringComparison.Ordinal))];
+        WorkplaceReport strictWithoutSmithy = CrossroadsWardrobe.MatchWorkplaces(cast, withoutSmithy, requirePreferredBuildingKind: true);
+        Assert.Equal("finn", Assert.Single(strictWithoutSmithy.Unplaced).PersonId);
+
+        WorkplaceReport fallbackWithoutSmithy = CrossroadsWardrobe.MatchWorkplaces(cast, withoutSmithy);
+        Assert.True(fallbackWithoutSmithy.AllPlaced);
+        Assert.NotEqual("smithy", fallbackWithoutSmithy.Assigned.Single(a => a.PersonId == "finn").BuildingKind);
     }
 
     [Fact]
