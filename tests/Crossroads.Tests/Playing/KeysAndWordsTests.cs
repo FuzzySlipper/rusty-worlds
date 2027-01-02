@@ -81,6 +81,7 @@ public sealed class KeysAndWordsTests
         if (scene is not ("letter" or "robber")) left = [.. left.Except(["befalls"])];
         if (!scene.StartsWith("battle-")) left = [.. left.Except(["battle"])];
         if (scene != "street") left = [.. left.Except(["release", "stealing"])];
+        if (scene is not ("yard" or "road")) left = [.. left.Except(["prefer-front", "tactical", "yard-gate", "scenario"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -162,7 +163,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "log", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", "travel", "route", "meeting", "field", "field-mode", "field-goal", "field-gate", "field-go", "field-step-down", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "log", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", "yard-view", "travel", "route", "meeting", "field", "field-mode", "field-goal", "field-gate", "field-go", "field-step-down", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)

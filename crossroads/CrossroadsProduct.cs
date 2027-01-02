@@ -62,7 +62,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private float stepSeconds;
     // The scene whose overlays there are.
     private IScene? drawnOver;
-    private bool running, disposed, typing;
+    private bool running, disposed, typing, wasOverhead;
     // From the beginning of an update to its end, and for good once one has thrown.
     private bool broken;
 
@@ -520,7 +520,22 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             stage.Player.View.WorldFovOverride = viewDebug.WorldFovOverride;
             stage.Player.VisualOffset = viewDebug.MotionDemo ? viewDebug.DemoOffset(stage.Played) : stage.Scene.ViewOffset;
             ViewClearance clearance = new(stage.Scene.Ground.Barriers, stage.Scene.WaterUnder(stage.Player.Eyes));
-            stage.Player.Publish(worldSeconds, stage.View, in clearance, worldHeld: !stage.Play.Goes);
+            if (stage.Scene.OverheadCamera is CameraPose overhead && !stage.View.IsUp)
+            {
+                wasOverhead = true;
+                stage.Scene.SeenFrom(overhead.Position);
+                stage.Player.PublishPose(worldSeconds, overhead, stage.Scene.DrawnTo);
+            }
+            else
+            {
+                if (wasOverhead)
+                {
+                    wasOverhead = false;
+                    stage.Scene.SeenFrom(stage.View.IsUp ? stage.View.Eyes : null);
+                    stage.Player.View.Cut();
+                }
+                stage.Player.Publish(worldSeconds, stage.View, in clearance, worldHeld: !stage.Play.Goes);
+            }
             stage.Scene.Publish();
             DrawOver(steps);
         }

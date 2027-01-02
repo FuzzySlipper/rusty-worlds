@@ -1,0 +1,11 @@
+# Three wolves on a dark night road with a companion (#13206): howl calls the pack, companion fights beside you.
+start road
+expect wolf-1
+expect companion
+wait 1
+yard-view
+wait 1
+yard-view
+strike
+reload
+wait 1

@@ -20,6 +20,7 @@ using Crossroads.Village;
 using Crossroads.Wagon;
 using Crossroads.Walking;
 using Crossroads.Water;
+using Crossroads.Yard;
 using Rusty.Engine;
 using RustyWorlds.Time;
 
@@ -70,6 +71,10 @@ internal static class SceneList
         ("houses", "Two timber houses by a road. Set one alight or lay a bomb by it, put it out again, or walk off past the barn: it burns on while nobody is there. In the left one a letter lies upstairs at the back.", making => new HousesScene(making)),
         ("letter", "The road of the two houses, with a smithy at one end and a farm at the other. The smith has a letter for his sister, and she moves on this very day. Take it to her, put it off, sell it, burn it or lose it. Her house can burn and people can die, and somebody else goes on with it as long as anybody can. The page of this place in the developer menu says how to bring each of these about.",
             making => new HousesScene(making, letter: true)),
+        ("yard", "A farmyard with a barn, a cart, a well and a gate behind you, and four raiders who fight as a group: leader, archer and two with blades. Press V to look from above at each fighter's part, place and turn, or switch to the wolves on the road.",
+            making => new YardScene(making, YardScenario.Raiders)),
+        ("road", "A dark road at night with three wolves and a companion beside you. One wolf howls to call the pack while the other two flank through the grass, and your companion holds a melee circle and turns of his own. Press V to look from above.",
+            making => new YardScene(making, YardScenario.Wolves)),
     ];
 
     /// <summary>Scenes for a check of what is drawn. A tool starts them by name, and neither the menu nor any list has them, for there is nothing to play in them.</summary>
@@ -113,11 +118,12 @@ internal static class SceneList
         "skirmish" => SkirmishScene.From(text),
         "houses" => HousesScene.From(text),
         "letter" => HousesScene.From(text, letter: true),
+        "yard" or "road" => YardScene.From(text),
         "battle-bridge" or "battle-field" => BattleScene.From(text, field: name == "battle-field"),
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "robber" or "skirmish" or "battle-bridge" or "battle-field" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate" or "breach" or "houses" or "letter";
+    internal static bool IsSaved(string name) => name is "village" or "robber" or "skirmish" or "battle-bridge" or "battle-field" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate" or "breach" or "houses" or "letter" or "yard" or "road";
 
     internal static bool Has(string name) => Maker(name) is not null;
 

@@ -1,0 +1,14 @@
+# Four raiders in a farmyard (#13206): leader spots, calls out, group coordinates parts, overhead V view, reload.
+start yard
+expect leader
+expect archer
+wait 1
+yard-view
+wait 1
+yard-view
+guard up
+wait 0.5
+guard down
+strike
+reload
+wait 1
