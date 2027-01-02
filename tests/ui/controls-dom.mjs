@@ -394,6 +394,9 @@ export function createDom({ innerWidth = 1280, innerHeight = 720, rootFontSize =
     createElement(tag) {
       return new ControlElement(document, tag);
     },
+    createElementNS(_ns, tag) {
+      return new ControlElement(document, tag);
+    },
     addEventListener: addMap(docListeners),
     removeEventListener: removeMap(docListeners),
     _notifyMutations(kind, target, attrName) {
