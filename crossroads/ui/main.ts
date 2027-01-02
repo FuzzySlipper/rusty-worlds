@@ -286,6 +286,44 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   };
 
   // 6. Enhanced Radial Menu with SVG wedges, duotone icons, and drag-collision guard
+  const applyRadialWedgeAttrs = (host: HTMLElement): void => {
+    const paths = host.querySelectorAll('.wedges path');
+    for (let i = 0; i < paths.length; i++) {
+      const p = paths[i]!;
+      const cls = p.getAttribute('class') ?? '';
+      if (cls.includes('empty')) {
+        p.setAttribute('fill', '#101216');
+        p.setAttribute('fill-opacity', '0.22');
+        p.setAttribute('stroke', '#d9a44b');
+        p.setAttribute('stroke-opacity', '0.10');
+        p.setAttribute('stroke-width', '0.6');
+      } else if (cls.includes('chosen')) {
+        p.setAttribute('fill', '#d9a44b');
+        p.setAttribute('fill-opacity', '0.28');
+        p.setAttribute('stroke', '#f7d58b');
+        p.setAttribute('stroke-opacity', '0.95');
+        p.setAttribute('stroke-width', '1.8');
+      } else if (cls.includes('minded')) {
+        p.setAttribute('fill', '#e2b25c');
+        p.setAttribute('fill-opacity', '0.18');
+        p.setAttribute('stroke', '#e2b25c');
+        p.setAttribute('stroke-opacity', '0.85');
+        p.setAttribute('stroke-width', '1.2');
+      } else if (cls.includes('cannot')) {
+        p.setAttribute('fill', '#1c1818');
+        p.setAttribute('fill-opacity', '0.45');
+        p.setAttribute('stroke', '#827c72');
+        p.setAttribute('stroke-opacity', '0.24');
+        p.setAttribute('stroke-width', '0.8');
+      } else {
+        p.setAttribute('fill', '#2a2e36');
+        p.setAttribute('fill-opacity', '0.52');
+        p.setAttribute('stroke', '#d9a44b');
+        p.setAttribute('stroke-opacity', '0.28');
+        p.setAttribute('stroke-width', '0.9');
+      }
+    }
+  };
   const decorateCommands = (facts: CommandsFacts | null): CommandsFacts | null => {
     if (!facts) return null;
     return {
@@ -674,6 +712,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     tabbed.show(facts.packInMenu ? facts.pack : null, facts.notice);
     controls.show(facts.controlsPage);
     commands.show(decorateCommands(facts.commands));
+    if (facts.commands) applyRadialWedgeAttrs(commands.element);
     filling.show(facts.filling);
     compass.show(facts.compass);
     map.show(facts.map);

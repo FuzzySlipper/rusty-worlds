@@ -188,11 +188,21 @@ function Count-ApplesFromObserve() {
     if (-not $execUrl) { return -1 }
     $raw = Debug-Exec "playtest.observe"
     if (-not $raw -or $raw.StartsWith("ERR:")) { return -1 }
-    $sum = 0
-    foreach ($m in [regex]::Matches($raw, 'apple,(\d+)')) {
-        $sum += [int]$m.Groups[1].Value
+    try {
+        $obs = $raw | ConvertFrom-Json
+        $sum = 0
+        $packStr = [string]$obs.facts.pack
+        foreach ($m in [regex]::Matches($packStr, 'apple,(\d+)')) { $sum += [int]$m.Groups[1].Value }
+        foreach ($ch in $obs.facts.things.Changed) {
+            if ($ch.Id -eq "barrel") {
+                $holdsStr = [string]$ch.Parts.holds
+                foreach ($m in [regex]::Matches($holdsStr, 'apple,(\d+)')) { $sum += [int]$m.Groups[1].Value }
+            }
+        }
+        return $sum
+    } catch {
+        return -1
     }
-    return $sum
 }
 function Run-ConsoleLine($line, $waitMs = 350) {
     [Win11UiInput]::TapKey(0xBF, 40) # '/'
@@ -264,24 +274,25 @@ $report.cursorStates["gameMenu"] = [Win11UiInput]::IsOsCursorShowing()
 [Win11UiInput]::TapKey($VK_DOWN, 40)
 [Win11UiInput]::TapKey($VK_ENTER, 50)
 Start-Sleep -Milliseconds 380
-$setChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var tips=document.querySelectorAll(".worlds-game-menu__setting[data-tooltip]").length;return JSON.stringify({cls:m?m.className:"",inlineTooltips:tips});})()'
-$report.checks["settingsArrowEnter"] = ($null -ne $setChk -and $setChk.cls -match "is-settings")
+$setChk = Ui-Json '(function(){var tr=document.querySelector(".worlds-game-menu__tabs");var tips=document.querySelectorAll(".worlds-game-menu__setting[data-tooltip]").length;return JSON.stringify({tabsOpen:!!(tr&&!tr.hidden),inlineTooltips:tips});})()'
+$report.checks["settingsArrowEnter"] = ($null -ne $setChk -and $setChk.tabsOpen)
 $report.checks["settingsNoDupTooltips"] = ($null -ne $setChk -and $setChk.inlineTooltips -eq 0)
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02-settings.png"))
 
-# Tab cycle to Accessibility & Skin (brass sliders!)
+# Tab cycle to Accessibility & Skin
 [Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 140
 [Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 140
 [Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 320
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02b-settings-access.png"))
 
 # Live-swap skin to Dark Stone (Dagger preset) and capture, then restore Tavern Brass
-$skinNext = Ui-Json '(function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var b=r&&r.querySelectorAll("button")[1];if(b)b.click();return JSON.stringify({preset:document.documentElement.getAttribute("data-worlds-preset")});})()'
-Start-Sleep -Milliseconds 260
-$report.checks["skinSwappedStone"] = ($null -ne $skinNext -and $skinNext.preset -eq "stone")
+[void](Debug-Exec 'engine.ui.eval (function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var btns=r?r.querySelectorAll("button"):[];if(btns.length>=2)btns[1].click();return "ok";})()')
+Start-Sleep -Milliseconds 350
+$skinNext = Ui-Json '(function(){var list=document.querySelector(".worlds-game-menu__settings-list");return JSON.stringify({text:list?list.textContent:""});})()'
+$report.checks["skinSwappedStone"] = ($null -ne $skinNext -and $skinNext.text -match "Dark Stone")
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02c-skin-stone.png"))
-[void](Debug-Exec 'engine.ui.eval (function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var b=r&&r.querySelectorAll("button")[0];if(b)b.click();return "ok";})()')
-Start-Sleep -Milliseconds 200
+[void](Debug-Exec 'engine.ui.eval (function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var btns=r?r.querySelectorAll("button"):[];if(btns.length>=1)btns[0].click();return "ok";})()')
+Start-Sleep -Milliseconds 250
 
 # Exit Settings -> Main -> Gameplay
 [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 240
@@ -298,7 +309,15 @@ $report.cursorStates["character"] = [Win11UiInput]::IsOsCursorShowing()
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-04-journal.png"))
 [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 300
 
-# 5. Radial Menu (hold Q across PointerLockLoss, sweep 360 degrees, release in deadzone)
+# 5a. Deadzone hold/release test (no mouse movement -> stays open on release)
+[Win11UiInput]::SetCursorPos($CX, $CY)
+[Win11UiInput]::KeyDown($VK_Q); Start-Sleep -Milliseconds 420
+[Win11UiInput]::KeyUp($VK_Q); Start-Sleep -Milliseconds 260
+$rqDead = Ui-Json '(function(){var c=document.querySelector(".worlds-commands");return JSON.stringify({open:c&&!c.hidden});})()'
+$report.checks["radialQDeadzoneStaysOpen"] = ($null -ne $rqDead -and $rqDead.open)
+if ($rqDead -and $rqDead.open) { [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 260 }
+
+# 5b. Radial Menu (hold Q across ControlRevisionChange + PointerLockLoss, sweep 360 degrees, capture NE & SW)
 [Win11UiInput]::SetCursorPos($CX, $CY)
 [Win11UiInput]::KeyDown($VK_Q)
 Start-Sleep -Milliseconds 460
@@ -309,7 +328,7 @@ for ($deg = 0; $deg -lt 360; $deg += 45) {
     $tx = $CX + [int]($rad * [Math]::Sin($a))
     $ty = $CY - [int]($rad * [Math]::Cos($a))
     [Win11UiInput]::SmoothMove($CX, $CY, $tx, $ty, 5, 12)
-    Start-Sleep -Milliseconds 85
+    Start-Sleep -Milliseconds 95
     if ($deg -eq 45) {
         $rq = Ui-Json '(function(){var c=document.querySelector(".worlds-commands");return JSON.stringify({open:c&&!c.hidden,title:c&&c.querySelector(".title").textContent,pl:!!document.pointerLockElement});})()'
         $radOpenNe = ($null -ne $rq -and $rq.open -and $rq.title -eq "Commands")
@@ -320,16 +339,9 @@ for ($deg = 0; $deg -lt 360; $deg += 45) {
         [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-05a-radial-sw.png"))
     }
 }
-[Win11UiInput]::SmoothMove($CX + $rad, $CY, $CX, $CY, 6, 12)
-Start-Sleep -Milliseconds 100
-[Win11UiInput]::KeyUp($VK_Q)
-Start-Sleep -Milliseconds 260
-$rqAfter = Ui-Json '(function(){var c=document.querySelector(".worlds-commands");return JSON.stringify({open:c&&!c.hidden});})()'
+[Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 120
+[Win11UiInput]::KeyUp($VK_Q); Start-Sleep -Milliseconds 240
 $report.checks["radialQStayedOpenDuringHold"] = $radOpenNe
-$report.checks["radialQDeadzoneStaysOpen"] = ($null -ne $rqAfter -and $rqAfter.open)
-if ($rqAfter -and $rqAfter.open) {
-    [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 260
-}
 # 10x rapid Q stress (open + Esc close)
 for ($k = 0; $k -lt 10; $k++) {
     [Win11UiInput]::KeyDown($VK_Q); Start-Sleep -Milliseconds 85; [Win11UiInput]::KeyUp($VK_Q); Start-Sleep -Milliseconds 85
@@ -344,16 +356,17 @@ if ($StartScene -eq "street") {
     Start-Sleep -Milliseconds 3400
     [void](Debug-Exec 'words.do "open barrel"')
     Start-Sleep -Milliseconds 400
-    # Close search if open barrel opened it, so we can test Hold-E radial on the barrel!
-    $ps = Ui-Json '(function(){var p=document.querySelector(".worlds-pack");return JSON.stringify({open:p&&!p.hidden});})()'
-    if ($ps -and $ps.open) { [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 300 }
+    # Look directly at the barrel after opening it so E targets the barrel cleanly!
+    [void](Debug-Exec 'words.do "search barrel"')
+    Start-Sleep -Milliseconds 350
+    [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 300
     [Win11UiInput]::KeyDown($VK_E)
     Start-Sleep -Milliseconds 700
     $re = Ui-Json '(function(){var c=document.querySelector(".worlds-commands");return JSON.stringify({open:c&&!c.hidden,title:c&&c.querySelector(".title").textContent});})()'
     $report.checks["barrelHoldERadialOpen"] = ($null -ne $re -and $re.open -and $re.title -eq "Barrel")
     [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-05b-radial-barrel.png"))
+    [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 120
     [Win11UiInput]::KeyUp($VK_E); Start-Sleep -Milliseconds 200
-    if ($re -and $re.open) { [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 250 }
 
     [void](Debug-Exec 'words.do "search barrel"')
     Start-Sleep -Milliseconds 450

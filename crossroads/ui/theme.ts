@@ -446,25 +446,25 @@ export const CROSSROADS_SKIN_CSS = `
   }
   .worlds-hotbar[hidden] ~ .worlds-commands .ring { top: 51%; max-height: calc(100vh - 5em); max-width: calc(100vh - 5em); }
   .worlds-commands .wedges .wedge {
-    fill: rgb(42 46 52 / .42);
-    stroke: var(--worlds-border-subtle);
+    fill: rgba(42, 46, 54, 0.56);
+    stroke: rgba(217, 164, 75, 0.28);
     stroke-width: 0.9;
     transition: fill var(--worlds-motion-fast) var(--worlds-motion-ease),
                 stroke var(--worlds-motion-fast) var(--worlds-motion-ease);
   }
-  .worlds-commands .wedges .wedge.empty { fill: rgb(16 18 22 / .25); stroke: transparent; }
-  .worlds-commands .wedges .wedge.chosen { fill: var(--worlds-accent-soft); stroke: var(--worlds-accent-bright); stroke-width: 1.8; }
-  .worlds-commands .wedges .wedge.cannot { fill: rgb(28 24 24 / .35); }
-  .worlds-commands .wedges .wedge.minded { fill: var(--worlds-warning-soft); stroke: var(--worlds-warning); }
+  .worlds-commands .wedges .wedge.empty { fill: rgba(16, 18, 22, 0.26); stroke: transparent; }
+  .worlds-commands .wedges .wedge.chosen { fill: rgba(217, 164, 75, 0.26); stroke: #f7d58b; stroke-width: 1.9; }
+  .worlds-commands .wedges .wedge.cannot { fill: rgba(28, 24, 24, 0.42); stroke: rgba(130, 124, 114, 0.24); }
+  .worlds-commands .wedges .wedge.minded { fill: rgba(226, 178, 92, 0.18); stroke: #e2b25c; }
   .worlds-commands .ring.picking .line { opacity: .26; pointer-events: none; }
   .worlds-commands .line {
     display: inline-flex;
     flex-direction: column;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
     width: max-content;
     min-width: 5.2em;
-    max-width: 9em;
+    max-width: 8.6em;
     padding: 4px 6px;
     box-sizing: border-box;
     text-align: center;
@@ -472,24 +472,24 @@ export const CROSSROADS_SKIN_CSS = `
     background: transparent;
     border: 1.5px solid transparent;
     border-radius: var(--worlds-radius-md);
-    text-shadow: 0 1px 4px rgb(0 0 0 / .9);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
     transition: transform var(--worlds-motion-fast) var(--worlds-motion-ease),
                 opacity var(--worlds-motion-fast) var(--worlds-motion-ease);
   }
-  .worlds-commands .line .icon { width: 1.9em; height: 1.9em; color: var(--worlds-ink); filter: drop-shadow(0 1px 3px rgb(0 0 0 / .85)); }
+  .worlds-commands .line .icon { width: 2.15em; height: 2.15em; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85)); }
   .worlds-commands .line .icon svg { width: 100%; height: 100%; display: block; }
-  .worlds-commands .line .number { display: inline-block; min-width: 1.35em; padding: 0 5px; font-family: var(--worlds-font-mono); font-size: .74em; font-weight: 700; color: var(--worlds-accent-bright); background: rgb(12 14 17 / .78); border: 1px solid var(--worlds-border); border-radius: 3px; }
+  .worlds-commands .line .number { display: inline-block; min-width: 1.35em; padding: 0 5px; font-family: var(--worlds-font-mono); font-size: .74em; font-weight: 700; color: var(--worlds-accent-bright); background: rgba(12, 14, 17, 0.82); border: 1px solid var(--worlds-border); border-radius: 3px; }
   .worlds-commands .line .note { color: var(--worlds-warning); font-size: .76em; font-weight: 700; }
   .worlds-commands .line.empty { min-width: 0; width: .45em; height: .45em; padding: 0; border-radius: 50%; opacity: .35; }
   .worlds-commands .line.opens .text::after { content: " ›"; color: var(--worlds-accent); }
   .worlds-commands .line.cannot { color: var(--worlds-ink-muted); opacity: .58; }
-  .worlds-commands .line.cannot .icon { color: var(--worlds-ink-muted); }
+  .worlds-commands .line.cannot .icon { opacity: .48; }
   .worlds-commands .line.minded .text { color: var(--worlds-warning); }
   .worlds-commands .line.chosen { transform: translate(-50%, -50%) scale(1.06) !important; background: transparent; border-color: transparent; opacity: 1; }
-  .worlds-commands .line.chosen .icon { color: var(--worlds-accent-bright); }
+  .worlds-commands .line.chosen .icon { filter: brightness(1.22) drop-shadow(0 0 6px rgba(247, 213, 139, 0.72)); }
   .worlds-commands .line.chosen .text { color: var(--worlds-ink-strong); font-weight: 700; }
   .worlds-commands .line.holding { background: var(--worlds-accent-soft); border-color: var(--worlds-accent-bright); }
-  .worlds-commands .middle { width: 28%; aspect-ratio: 1 / 1; padding: 14px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--worlds-accent-border); background: radial-gradient(circle, rgb(18 21 25 / .96) 0%, rgb(14 16 19 / .92) 100%); box-shadow: inset 0 0 18px rgb(0 0 0 / .65); text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+  .worlds-commands .middle { width: 28%; height: 28%; padding: 14px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--worlds-accent-border); background: radial-gradient(circle, rgba(24, 27, 32, 0.96) 0%, rgba(14, 16, 19, 0.94) 100%); box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.65); text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
   .worlds-commands .title { margin: 0; font-family: var(--worlds-font-display); font-size: 1.25em; color: var(--worlds-accent-bright); }
   .worlds-commands .desc { margin: 0; font-size: var(--worlds-font-size-xs); color: var(--worlds-ink); }
   .worlds-commands .said { min-height: 1.3em; margin: 0; color: var(--worlds-warning); font-size: var(--worlds-font-size-xs); }

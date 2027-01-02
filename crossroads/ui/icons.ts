@@ -4,20 +4,24 @@
  */
 
 export const CROSSROADS_ICONS: Readonly<Record<string, string>> = Object.freeze({
-  character: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" fill="currentColor" fill-opacity=".22"/><path d="M4.5 20c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5"/></svg>`,
-  inventory: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8V6a5 5 0 0 1 10 0v2"/><rect x="4" y="8" width="16" height="12" rx="2.5" fill="currentColor" fill-opacity=".2"/><path d="M4 13h16M10 13v2.5h4V13"/></svg>`,
-  journal: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v18H7.5A2.5 2.5 0 0 0 5 22V4.5Z" fill="currentColor" fill-opacity=".18"/><path d="M5 19.5A2.5 2.5 0 0 1 7.5 17H19M9 7h6M9 10.5h6M9 14h4"/></svg>`,
-  map: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" fill="currentColor" fill-opacity=".18"/><path d="M9 3v15M15 6v15"/></svg>`,
-  skills: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 6.5 14 2h3v3l-4.5 4.5M5 14l4 4M3 19l2 2"/></svg>`,
-  rest: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1.5 3 4 4.5 4 8a4 4 0 1 1-8 0c0-2 .9-3.6 2-5 .3 1.4 1.1 2.2 2 2.2C12 6.5 12 4.7 12 3Z" fill="currentColor" fill-opacity=".28"/><path d="M4 20l16-4M4 16l16 4"/></svg>`,
-  hotbar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="10" rx="2" fill="currentColor" fill-opacity=".18"/><path d="M8.8 7v10M15.2 7v10"/></svg>`,
-  pause: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4.5" height="16" rx="1" fill="currentColor" fill-opacity=".25"/><rect x="13.5" y="4" width="4.5" height="16" rx="1" fill="currentColor" fill-opacity=".25"/></svg>`,
-  world: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".16"/><path d="M12 7v5l3.5 2"/></svg>`,
-  more: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 14.8 9.2 22 12 14.8 14.8 12 22 9.2 14.8 2 12 9.2 9.2" fill="currentColor" fill-opacity=".22"/></svg>`,
-  take: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>`,
-  scene: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m16.2 7.8-2.1 6.3-6.3 2.1 2.1-6.3Z" fill="currentColor" fill-opacity=".28"/></svg>`,
-  log: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>`,
-  back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>`,
+  character: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" fill="#d9a44b" fill-opacity="0.34"/><path d="M4.5 20c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5"/></svg>`,
+  inventory: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8V6a5 5 0 0 1 10 0v2"/><rect x="4" y="8" width="16" height="12" rx="2.5" fill="#d9a44b" fill-opacity="0.30"/><path d="M4 13h16M10 13v2.5h4V13"/></svg>`,
+  journal: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v18H7.5A2.5 2.5 0 0 0 5 22V4.5Z" fill="#d9a44b" fill-opacity="0.28"/><path d="M5 19.5A2.5 2.5 0 0 1 7.5 17H19M9 7h6M9 10.5h6M9 14h4"/></svg>`,
+  map: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" fill="#d9a44b" fill-opacity="0.28"/><path d="M9 3v15M15 6v15"/></svg>`,
+  skills: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 6.5 14 2h3v3l-4.5 4.5M5 14l4 4M3 19l2 2"/></svg>`,
+  rest: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1.5 3 4 4.5 4 8a4 4 0 1 1-8 0c0-2 .9-3.6 2-5 .3 1.4 1.1 2.2 2 2.2C12 6.5 12 4.7 12 3Z" fill="#d9a44b" fill-opacity="0.42"/><path d="M4 20l16-4M4 16l16 4"/></svg>`,
+  hotbar: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="10" rx="2" fill="#d9a44b" fill-opacity="0.28"/><path d="M8.8 7v10M15.2 7v10"/></svg>`,
+  pause: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4.5" height="16" rx="1" fill="#d9a44b" fill-opacity="0.38"/><rect x="13.5" y="4" width="4.5" height="16" rx="1" fill="#d9a44b" fill-opacity="0.38"/></svg>`,
+  world: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" fill="#d9a44b" fill-opacity="0.26"/><path d="M12 7v5l3.5 2"/></svg>`,
+  more: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 14.8 9.2 22 12 14.8 14.8 12 22 9.2 14.8 2 12 9.2 9.2" fill="#d9a44b" fill-opacity="0.34"/></svg>`,
+  take: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>`,
+  scene: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m16.2 7.8-2.1 6.3-6.3 2.1 2.1-6.3Z" fill="#d9a44b" fill-opacity="0.40"/></svg>`,
+  log: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>`,
+  back: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>`,
+  look: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z" fill="#d9a44b" fill-opacity="0.24"/><circle cx="12" cy="12" r="3" fill="#f7d58b" fill-opacity="0.7"/></svg>`,
+  door: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="1.5" fill="#d9a44b" fill-opacity="0.26"/><circle cx="14.5" cy="12" r="1.2" fill="#f7d58b"/></svg>`,
+  talk: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1Z" fill="#d9a44b" fill-opacity="0.26"/></svg>`,
+  kick: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f5e6c8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-8 12h6l-1 8 9-12h-6l0-8Z" fill="#e2b25c" fill-opacity="0.42"/></svg>`,
 });
 
 /** Infers the best icon key for a Crossroads radial slice from its label text. */
@@ -32,7 +36,12 @@ export function inferRadialIcon(label: string): string {
   if (s.includes('pause') || s.includes('menu')) return 'pause';
   if (s.includes('world') || s.includes('wait')) return 'world';
   if (s.includes('more')) return 'more';
-  if (s.includes('take')) return 'take';
+  if (s.includes('take') || s.includes('steal') || s.includes('lift') || s.includes('pick up')) return 'take';
+  if (s.includes('look') || s.includes('search') || s.includes('inspect')) return 'look';
+  if (s.includes('shut') || s.includes('open') || s.includes('unlock') || s.includes('lock') || s.includes('bar')) return 'door';
+  if (s.includes('talk') || s.includes('ask') || s.includes('knock')) return 'talk';
+  if (s.includes('kick') || s.includes('shove') || s.includes('break')) return 'kick';
+  if (s.includes('read')) return 'journal';
   if (s.includes('scene') || s.includes('restart')) return 'scene';
   if (s.includes('log')) return 'log';
   if (s.includes('back')) return 'back';

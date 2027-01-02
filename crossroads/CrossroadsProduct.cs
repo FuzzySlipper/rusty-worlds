@@ -466,9 +466,11 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             if (frame.Movement != Vector2.Zero || yaw != stage.Player.YawDegrees || pitch != stage.Player.PitchDegrees) console.Touched();
             if (!isLast && input[to - 1] is { Kind: InputEventKind.Clear } lost)
             {
-                if (lost.ClearReason == InputClearReason.PointerLockLoss && stage.Quick is { Commands.IsOpen: true } quick)
+                if (lost.ClearReason is InputClearReason.PointerLockLoss or InputClearReason.ControlRevisionChange
+                    && stage.Quick is { Commands.IsOpen: true } quick)
                 {
-                    // Unlocking the cursor so the player can point at the radial emits PointerLockLoss; keep the ring open for page keyup/let-go.
+                    // Entering the Ringed control set (ControlRevisionChange) or unlocking the cursor (PointerLockLoss)
+                    // must not slam a held radial shut; keep it open for page keyup/let-go while dropping stale gameplay holds.
                     quick.KeepOpenForPointerUnlock();
                 }
                 else
