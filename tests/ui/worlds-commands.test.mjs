@@ -413,3 +413,24 @@ test('neighbouring two-line radial labels separate automatically so places 1 and
   assert.ok(a.top >= 0 && b.right <= 960, `Expected labels within 960x540 viewport, got a=${JSON.stringify(a)}, b=${JSON.stringify(b)}`);
   commands.dispose();
 });
+
+test('releasing an opener key over the unlocked page sends let-go, and arrows / Digit1-8 navigate and choose slices', () => {
+  const { document, commands, take } = ring();
+  const key = (type, code, name) => document.listeners[type]({ code, key: name, repeat: false, defaultPrevented: false, target: null, preventDefault() {}, stopPropagation() {} });
+  commands.show(facts({ openKeys: ['KeyQ'], pointed: 0 }));
+  key('keyup', 'KeyE', 'e');
+  assert.deepEqual(take(), []);
+  key('keyup', 'KeyQ', 'q');
+  assert.deepEqual(take(), [{ act: 'let-go' }]);
+  key('keydown', 'ArrowRight', 'ArrowRight');
+  assert.deepEqual(take(), [{ act: 'point', line: 1, words: 'rest' }]);
+  commands.show(facts({ openKeys: ['KeyQ'], pointed: 1 }));
+  key('keydown', 'ArrowRight', 'ArrowRight');
+  assert.deepEqual(take(), [{ act: 'point', line: 3, words: 'own' }]);
+  commands.show(facts({ openKeys: ['KeyQ'], pointed: 3 }));
+  key('keydown', 'ArrowLeft', 'ArrowLeft');
+  assert.deepEqual(take(), [{ act: 'point', line: 1, words: 'rest' }]);
+  key('keydown', 'Digit1', '1');
+  assert.deepEqual(take(), [{ act: 'choose', line: 0, words: 'pack' }]);
+  commands.dispose();
+});

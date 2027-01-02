@@ -63,12 +63,12 @@ public sealed class PagesTests
             ring.Point(1, "Rest six hours");
             bar.Put(1, Pack);
             string text = Publish(shows: true);
-            foreach (string told in (string[])["Commands", "Your pack", "Not here.", "place 4 of row 1", "pack"]) Assert.Contains(told, text);
+            foreach (string told in (string[])["Commands", "Your pack", "Not here.", "place 4 of row 1", "pack", "KeyQ"]) Assert.Contains(told, text);
 
             string Publish(bool shows)
             {
                 UiValueBuilder values = new();
-                uint both = values.Object(("commands", commands.Write(values, ring, opens: [PointerButton.Back, PointerButton.None])), ("filling", hotbars.Write(values, arranging, shows, (row, place) => $"place {place} of row {row + 1}")));
+                uint both = values.Object(("commands", commands.Write(values, ring, opens: [PointerButton.Back, PointerButton.None], openKeys: ["KeyQ"])), ("filling", hotbars.Write(values, arranging, shows, (row, place) => $"place {place} of row {row + 1}")));
                 Assert.True(publisher.Publish(values, both));
                 return Encoding.UTF8.GetString(values.Utf8);
             }
