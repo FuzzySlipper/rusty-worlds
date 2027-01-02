@@ -14,7 +14,8 @@
         "content/worldrpg/packs/daggerfall.quests/payload.json",
         "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallQuestInstances.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "ba35e8cd6",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "no",

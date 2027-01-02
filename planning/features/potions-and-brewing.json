@@ -13,7 +13,8 @@
         "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallCasting.Potions.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallPotionRecipeEffects.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "ba35e8cd6",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "no",

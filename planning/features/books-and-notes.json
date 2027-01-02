@@ -14,7 +14,8 @@
         "src/ui/notebook.ts",
         "src/ui/journal.ts"
       ],
-      "checked": "1cec4c878"
+      "checked": "ba35e8cd6",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "no",

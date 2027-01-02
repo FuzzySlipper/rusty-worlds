@@ -15,7 +15,8 @@
         "src/ui/transfer.ts",
         "src/WorldRpg.Rulesets.Daggerfall/UiProjection/DaggerfallServiceCounter.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "ba35e8cd6",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "partly",
