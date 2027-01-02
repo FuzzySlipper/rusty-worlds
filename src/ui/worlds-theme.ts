@@ -567,9 +567,45 @@ ${tokenBlock(WORLDS_THEME_TOKENS)}
   justify-content: flex-end;
 }
 .worlds-game-menu__range {
+  -webkit-appearance: none;
+  appearance: none;
   width: 11rem;
   height: 22px;
+  padding: 0;
+  background: transparent;
   accent-color: var(--worlds-accent);
+  cursor: pointer;
+}
+.worlds-game-menu__range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--worlds-radius-pill);
+  background: var(--worlds-bg-recessed);
+  border: 1px solid var(--worlds-border-strong);
+}
+.worlds-game-menu__range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--worlds-accent-bright);
+  border: 2px solid var(--worlds-bg-recessed);
+  box-shadow: var(--worlds-shadow-sm);
+}
+.worlds-game-menu__range::-moz-range-track {
+  height: 6px;
+  border-radius: var(--worlds-radius-pill);
+  background: var(--worlds-bg-recessed);
+  border: 1px solid var(--worlds-border-strong);
+}
+.worlds-game-menu__range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--worlds-accent-bright);
+  border: 2px solid var(--worlds-bg-recessed);
+  box-shadow: var(--worlds-shadow-sm);
 }
 .worlds-game-menu__range-value {
   min-width: 3.4em;

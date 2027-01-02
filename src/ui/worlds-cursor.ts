@@ -89,86 +89,86 @@ export const DEFAULT_CURSOR_ART: Readonly<Record<CursorState, CursorArt>> = Obje
     hotspot: [4, 3],
     size: 30,
     svg: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M5 3L25 14.5L15.6 17.2L12.5 27L5 3Z" fill="var(--worlds-cursor-color,#f5ebd1)" stroke="var(--worlds-cursor-outline,#120f0b)" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M7.5 6.8L20 14.1L14.2 15.8L12.1 22.3L7.5 6.8Z" fill="var(--worlds-cursor-accent,#e5b864)" opacity=".55"/>
+      <path d="M5 3L25 14.5L15.6 17.2L12.5 27L5 3Z" fill="#f5ebd1" stroke="#120f0b" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M7.5 6.8L20 14.1L14.2 15.8L12.1 22.3L7.5 6.8Z" fill="#e5b864" opacity=".55"/>
     </svg>`,
   },
   pointer: {
     hotspot: [5, 3],
     size: 30,
     svg: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M5 3L26 14L16.2 17.2L12.8 27.5L5 3Z" fill="var(--worlds-cursor-accent,#e5b864)" stroke="var(--worlds-cursor-outline,#120f0b)" stroke-width="2" stroke-linejoin="round"/>
-      <circle cx="24" cy="6" r="3" fill="var(--worlds-cursor-color,#f5ebd1)" stroke="var(--worlds-cursor-outline,#120f0b)" stroke-width="1.4"/>
+      <path d="M5 3L26 14L16.2 17.2L12.8 27.5L5 3Z" fill="#e5b864" stroke="#120f0b" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="24" cy="6" r="3" fill="#f5ebd1" stroke="#120f0b" stroke-width="1.4"/>
     </svg>`,
   },
   grab: {
     hotspot: [15, 13],
     size: 30,
     svg: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M10 14V9.5a2 2 0 1 1 4 0V13m0-3.5V7a2 2 0 1 1 4 0v6m0-4.5a2 2 0 1 1 4 0V15m0-3.5a2 2 0 1 1 4 0V19c0 5-3.5 9-8.5 9h-2c-3.5 0-6-2.2-7.8-5.7L6 18.6a2 2 0 0 1 3.3-2.1L10 17.5" fill="var(--worlds-cursor-color,#f5ebd1)" stroke="var(--worlds-cursor-outline,#120f0b)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M10 14V9.5a2 2 0 1 1 4 0V13m0-3.5V7a2 2 0 1 1 4 0v6m0-4.5a2 2 0 1 1 4 0V15m0-3.5a2 2 0 1 1 4 0V19c0 5-3.5 9-8.5 9h-2c-3.5 0-6-2.2-7.8-5.7L6 18.6a2 2 0 0 1 3.3-2.1L10 17.5" fill="#f5ebd1" stroke="#120f0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>`,
   },
   grabbing: {
     hotspot: [15, 15],
     size: 30,
     svg: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M9 15c0-2 1.8-3 3.5-2.5V12a2 2 0 0 1 4 0 2 2 0 0 1 4 0v.8a2 2 0 0 1 3.8 1V19c0 4.8-3.4 8.5-8 8.5h-2c-3.4 0-5.8-2-7.3-5.2L5.8 19.6a2 2 0 0 1 3.2-2.2V15Z" fill="var(--worlds-cursor-accent,#e5b864)" stroke="var(--worlds-cursor-outline,#120f0b)" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M12.5 14v4M16.5 13.5v4.5M20.5 14.5v3.5" stroke="var(--worlds-cursor-outline,#120f0b)" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M9 15c0-2 1.8-3 3.5-2.5V12a2 2 0 0 1 4 0 2 2 0 0 1 4 0v.8a2 2 0 0 1 3.8 1V19c0 4.8-3.4 8.5-8 8.5h-2c-3.4 0-5.8-2-7.3-5.2L5.8 19.6a2 2 0 0 1 3.2-2.2V15Z" fill="#e5b864" stroke="#120f0b" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M12.5 14v4M16.5 13.5v4.5M20.5 14.5v3.5" stroke="#120f0b" stroke-width="1.6" stroke-linecap="round"/>
     </svg>`,
   },
   interact: {
     hotspot: [15, 15],
     size: 32,
     svg: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="16" cy="16" r="10" fill="rgb(16 22 28 / .72)" stroke="var(--worlds-cursor-accent,#e5b864)" stroke-width="2.2"/>
-      <circle cx="16" cy="16" r="3.5" fill="var(--worlds-cursor-color,#f5ebd1)"/>
-      <path d="M16 3v4M16 25v4M3 16h4M25 16h4" stroke="var(--worlds-cursor-accent,#e5b864)" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="16" cy="16" r="10" fill="rgb(16 22 28 / .72)" stroke="#e5b864" stroke-width="2.2"/>
+      <circle cx="16" cy="16" r="3.5" fill="#f5ebd1"/>
+      <path d="M16 3v4M16 25v4M3 16h4M25 16h4" stroke="#e5b864" stroke-width="2" stroke-linecap="round"/>
     </svg>`,
   },
   talk: {
     hotspot: [10, 26],
     size: 32,
     svg: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M5 9a5 5 0 0 1 5-5h12a5 5 0 0 1 5 5v9a5 5 0 0 1-5 5h-7.5L8 28v-5H10a5 5 0 0 1-5-5V9Z" fill="var(--worlds-cursor-color,#f5ebd1)" stroke="var(--worlds-cursor-outline,#120f0b)" stroke-width="2" stroke-linejoin="round"/>
-      <circle cx="11.5" cy="13.5" r="1.7" fill="var(--worlds-cursor-outline,#120f0b)"/>
-      <circle cx="16" cy="13.5" r="1.7" fill="var(--worlds-cursor-outline,#120f0b)"/>
-      <circle cx="20.5" cy="13.5" r="1.7" fill="var(--worlds-cursor-outline,#120f0b)"/>
+      <path d="M5 9a5 5 0 0 1 5-5h12a5 5 0 0 1 5 5v9a5 5 0 0 1-5 5h-7.5L8 28v-5H10a5 5 0 0 1-5-5V9Z" fill="#f5ebd1" stroke="#120f0b" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="11.5" cy="13.5" r="1.7" fill="#120f0b"/>
+      <circle cx="16" cy="13.5" r="1.7" fill="#120f0b"/>
+      <circle cx="20.5" cy="13.5" r="1.7" fill="#120f0b"/>
     </svg>`,
   },
   inspect: {
     hotspot: [13, 13],
     size: 32,
     svg: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="13" cy="13" r="8" fill="rgb(16 22 28 / .55)" stroke="var(--worlds-cursor-accent,#e5b864)" stroke-width="2.4"/>
-      <path d="M19 19l8 8" stroke="var(--worlds-cursor-color,#f5ebd1)" stroke-width="3.2" stroke-linecap="round"/>
-      <path d="M19 19l8 8" stroke="var(--worlds-cursor-outline,#120f0b)" stroke-width="1.4" stroke-linecap="round"/>
-      <circle cx="10.5" cy="10.5" r="2" fill="var(--worlds-cursor-color,#f5ebd1)" opacity=".7"/>
+      <circle cx="13" cy="13" r="8" fill="rgb(16 22 28 / .55)" stroke="#e5b864" stroke-width="2.4"/>
+      <path d="M19 19l8 8" stroke="#f5ebd1" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M19 19l8 8" stroke="#120f0b" stroke-width="1.4" stroke-linecap="round"/>
+      <circle cx="10.5" cy="10.5" r="2" fill="#f5ebd1" opacity=".7"/>
     </svg>`,
   },
   attack: {
     hotspot: [6, 6],
     size: 32,
     svg: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M6 6l15 15M6 6l5 1M6 6l1 5" stroke="var(--worlds-cursor-danger,#e05d44)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M18 22l5-5M21 21l5 5" stroke="var(--worlds-cursor-color,#f5ebd1)" stroke-width="2.6" stroke-linecap="round"/>
-      <path d="M26 6L11 21" stroke="var(--worlds-cursor-outline,#120f0b)" stroke-width="1.8" stroke-linecap="round" opacity=".6"/>
+      <path d="M6 6l15 15M6 6l5 1M6 6l1 5" stroke="#e05d44" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M18 22l5-5M21 21l5 5" stroke="#f5ebd1" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M26 6L11 21" stroke="#120f0b" stroke-width="1.8" stroke-linecap="round" opacity=".6"/>
     </svg>`,
   },
   target: {
     hotspot: [16, 16],
     size: 32,
     svg: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="16" cy="16" r="10" stroke="var(--worlds-cursor-danger,#e05d44)" stroke-width="2"/>
-      <path d="M16 3v6M16 23v6M3 16h6M23 16h6" stroke="var(--worlds-cursor-color,#f5ebd1)" stroke-width="2.2" stroke-linecap="round"/>
-      <circle cx="16" cy="16" r="2.2" fill="var(--worlds-cursor-danger,#e05d44)"/>
+      <circle cx="16" cy="16" r="10" stroke="#e05d44" stroke-width="2"/>
+      <path d="M16 3v6M16 23v6M3 16h6M23 16h6" stroke="#f5ebd1" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="16" cy="16" r="2.2" fill="#e05d44"/>
     </svg>`,
   },
   text: {
     hotspot: [16, 16],
     size: 30,
     svg: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M11 6h10M11 26h10M16 6v20" stroke="var(--worlds-cursor-outline,#120f0b)" stroke-width="4.4" stroke-linecap="round"/>
-      <path d="M11 6h10M11 26h10M16 6v20" stroke="var(--worlds-cursor-color,#f5ebd1)" stroke-width="2" stroke-linecap="round"/>
+      <path d="M11 6h10M11 26h10M16 6v20" stroke="#120f0b" stroke-width="4.4" stroke-linecap="round"/>
+      <path d="M11 6h10M11 26h10M16 6v20" stroke="#f5ebd1" stroke-width="2" stroke-linecap="round"/>
     </svg>`,
   },
   disabled: {
@@ -183,8 +183,8 @@ export const DEFAULT_CURSOR_ART: Readonly<Record<CursorState, CursorArt>> = Obje
     hotspot: [15, 15],
     size: 30,
     svg: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="16" cy="16" r="10" fill="rgb(32 10 8 / .82)" stroke="var(--worlds-cursor-danger,#e05d44)" stroke-width="2.6"/>
-      <path d="M9.5 22.5l13-13" stroke="var(--worlds-cursor-danger,#e05d44)" stroke-width="2.8" stroke-linecap="round"/>
+      <circle cx="16" cy="16" r="10" fill="rgb(32 10 8 / .82)" stroke="#e05d44" stroke-width="2.6"/>
+      <path d="M9.5 22.5l13-13" stroke="#e05d44" stroke-width="2.8" stroke-linecap="round"/>
     </svg>`,
   },
 });
