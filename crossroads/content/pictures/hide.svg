@@ -1,23 +1,86 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" stroke-width=".6" stroke-linejoin="round">
-<path fill="#6c4629" stroke="#6c4629" d="M18.8 63.0L69.4 92.2L69.4 88.0L18.8 58.8Z"/>
-<path fill="#50341e" stroke="#50341e" d="M109.2 69.2L69.4 92.2L69.4 88.0L109.2 65.0Z"/>
-<path fill="#925f37" stroke="#925f37" d="M58.6 35.8L109.2 65.0L69.4 88.0L18.8 58.8Z"/>
-<path fill="#6c4629" stroke="#6c4629" d="M36.9 40.0L47.7 46.3L47.7 42.1L36.9 35.8Z"/>
-<path fill="#50341e" stroke="#50341e" d="M58.6 40.0L47.7 46.3L47.7 42.1L58.6 35.8Z"/>
-<path fill="#925f37" stroke="#925f37" d="M47.7 29.6L58.6 35.8L47.7 42.1L36.9 35.8Z"/>
-<path fill="#6c4629" stroke="#6c4629" d="M98.3 75.5L109.2 81.7L109.2 77.6L98.3 71.3Z"/>
-<path fill="#50341e" stroke="#50341e" d="M120.0 75.5L109.2 81.7L109.2 77.6L120.0 71.3Z"/>
-<path fill="#925f37" stroke="#925f37" d="M109.2 65.0L120.0 71.3L109.2 77.6L98.3 71.3Z"/>
-<path fill="#6c4629" stroke="#6c4629" d="M8.0 56.7L18.8 63.0L18.8 58.8L8.0 52.5Z"/>
-<path fill="#50341e" stroke="#50341e" d="M29.7 56.7L18.8 63.0L18.8 58.8L29.7 52.5Z"/>
-<path fill="#925f37" stroke="#925f37" d="M18.8 46.3L29.7 52.5L18.8 58.8L8.0 52.5Z"/>
-<path fill="#6c4629" stroke="#6c4629" d="M69.4 92.2L80.3 98.4L80.3 94.2L69.4 88.0Z"/>
-<path fill="#50341e" stroke="#50341e" d="M91.1 92.2L80.3 98.4L80.3 94.2L91.1 88.0Z"/>
-<path fill="#925f37" stroke="#925f37" d="M80.3 81.7L91.1 88.0L80.3 94.2L69.4 88.0Z"/>
-<path fill="#835a37" stroke="#835a37" d="M33.3 58.8L69.4 79.6L69.4 77.1L33.3 56.3Z"/>
-<path fill="#614329" stroke="#614329" d="M94.7 65.0L69.4 79.6L69.4 77.1L94.7 62.5Z"/>
-<path fill="#b27b4b" stroke="#b27b4b" d="M58.6 41.7L94.7 62.5L69.4 77.1L33.3 56.3Z"/>
-<path fill="#56361e" stroke="#56361e" d="M51.4 62.5L58.6 66.7L58.6 65.5L51.4 61.3Z"/>
-<path fill="#402816" stroke="#402816" d="M76.6 56.3L58.6 66.7L58.6 65.5L76.6 55.0Z"/>
-<path fill="#754928" stroke="#754928" d="M69.4 50.9L76.6 55.0L58.6 65.5L51.4 61.3Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs>
+  <radialGradient id="gGlow" cx="50%" cy="46%" r="52%">
+    <stop offset="0%" stop-color="#ffe7a3" stop-opacity=".42"/>
+    <stop offset="100%" stop-color="#ffe7a3" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="gShadow" cx="50%" cy="50%" r="50%">
+    <stop offset="0%" stop-color="#050608" stop-opacity=".42"/>
+    <stop offset="100%" stop-color="#050608" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="gSteel" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f2f5fa"/>
+    <stop offset="48%" stop-color="#adb5c2"/>
+    <stop offset="100%" stop-color="#5d6572"/>
+  </linearGradient>
+  <linearGradient id="gBrass" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffea9c"/>
+    <stop offset="50%" stop-color="#cf9b3c"/>
+    <stop offset="100%" stop-color="#785219"/>
+  </linearGradient>
+  <linearGradient id="gSilver" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="50%" stop-color="#c9cfd9"/>
+    <stop offset="100%" stop-color="#6e7682"/>
+  </linearGradient>
+  <linearGradient id="gCopper" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f0ad82"/>
+    <stop offset="50%" stop-color="#c06b35"/>
+    <stop offset="100%" stop-color="#6b3414"/>
+  </linearGradient>
+  <linearGradient id="gWood" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#b8844c"/>
+    <stop offset="55%" stop-color="#7f542c"/>
+    <stop offset="100%" stop-color="#482c14"/>
+  </linearGradient>
+  <linearGradient id="gLeather" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#a87042"/>
+    <stop offset="100%" stop-color="#57341b"/>
+  </linearGradient>
+  <linearGradient id="gCloth" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#5c7fa3"/>
+    <stop offset="55%" stop-color="#36506e"/>
+    <stop offset="100%" stop-color="#1e2d3f"/>
+  </linearGradient>
+  <radialGradient id="gRed" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#f0725b"/>
+    <stop offset="55%" stop-color="#b92d25"/>
+    <stop offset="100%" stop-color="#69120f"/>
+  </radialGradient>
+  <linearGradient id="gBread" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#efc178"/>
+    <stop offset="55%" stop-color="#c27f35"/>
+    <stop offset="100%" stop-color="#7a4618"/>
+  </linearGradient>
+  <radialGradient id="gFlame" cx="50%" cy="62%" r="55%">
+    <stop offset="0%" stop-color="#fffde0"/>
+    <stop offset="42%" stop-color="#ffd24d"/>
+    <stop offset="85%" stop-color="#ea761c"/>
+    <stop offset="100%" stop-color="#c73910" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="gHorn" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f3e8ce"/>
+    <stop offset="60%" stop-color="#c9b489"/>
+    <stop offset="100%" stop-color="#7c6848"/>
+  </linearGradient>
+  <linearGradient id="gSack" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f0e8d4"/>
+    <stop offset="60%" stop-color="#cbbf9e"/>
+    <stop offset="100%" stop-color="#8b7d5d"/>
+  </linearGradient>
+  <radialGradient id="gGem" cx="36%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#b8f4ff"/>
+    <stop offset="55%" stop-color="#3798b8"/>
+    <stop offset="100%" stop-color="#17445c"/>
+  </radialGradient>
+  <linearGradient id="gMeat" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#d64f52"/>
+    <stop offset="65%" stop-color="#9e262e"/>
+    <stop offset="100%" stop-color="#5c1319"/>
+  </linearGradient>
+</defs>
+<ellipse cx="64" cy="102" rx="46" ry="9" fill="url(#gShadow)"/>
+      <path d="M24 30c10-6 22-4 28 4 8-4 16-4 24 0 6-8 18-10 28-4l-10 20c4 10 4 20 0 30l12 20c-12 6-24 2-32-6-6 6-14 6-20 0-8 8-20 12-32 6l12-20c-4-10-4-20 0-30Z" fill="url(#gLeather)" stroke="#2b1709" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M64 38v50" stroke="#3c200e" stroke-width="4" stroke-linecap="round" opacity=".5"/>
+      <path d="M44 50c12 4 28 4 40 0M42 74c14 4 30 4 44 0" stroke="#c99562" stroke-width="2" stroke-linecap="round" opacity=".45" fill="none"/>
 </svg>
