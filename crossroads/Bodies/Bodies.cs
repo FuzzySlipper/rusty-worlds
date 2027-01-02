@@ -39,7 +39,8 @@ internal sealed class Bodies : IDisposable
 
     /// <summary>One of the bodies, as the Engine has it.</summary>
     /// <param name="Walks">How it walks. When its feet are down stands in the marks of its walk.</param>
-    private sealed record Kind(Level Near, Level Far, Stride Walks);
+    /// <param name="ReachScale">Arm-reach ratio against the <c>tall-man</c> frame (<c>1f</c> for <c>tall-man</c>).</param>
+    private sealed record Kind(Level Near, Level Far, Stride Walks, float ReachScale);
 
     /// <summary>The same body with more or fewer triangles, backed by <see cref="MotionBankBodyLevel"/>.</summary>
     /// <param name="Weights">Which joints a motion moves that has only a part of the body, one part after another.</param>
@@ -197,6 +198,9 @@ internal sealed class Bodies : IDisposable
     /// <summary>For tests: the underlying <see cref="MotionBank"/> loaded from <c>bank.runtime.json</c>.</summary>
     internal MotionBank Bank => bank;
 
+    /// <summary>The move and cast table backing this body set.</summary>
+    internal MoveTable Table => table;
+
     /// <summary>For tests: the rig-derived anatomical hand frame of a character's near body.</summary>
     internal MotionBankHandFrame HandFrameOf(string who, bool right) =>
         (right ? KindOf(who)!.Near.Right : KindOf(who)!.Near.Left).HandFrame;
@@ -229,7 +233,8 @@ internal sealed class Bodies : IDisposable
                     ? farPlanted.HipsIn(engine.Animation, farBank.Mesh, motion.Clip)
                     : null)];
         Level far = OpenLevel(farBank, farPlanted, farRun, farHips);
-        kinds.Add(body, kind = new(near, far, walks));
+        float reachScale = string.Equals(table.Bank.Body(body).Frame, "tall-man", StringComparison.Ordinal) ? 1f : near.Right.Up / Task.Tall;
+        kinds.Add(body, kind = new(near, far, walks, reachScale));
         return kind;
     }
 
@@ -417,6 +422,15 @@ internal sealed class Bodies : IDisposable
 
     /// <summary>For a test: how high the arms of somebody reach.</summary>
     internal float ReachOf(ulong id) => all[id].Level!.Right.Up;
+
+    /// <summary>How high the right wrist of somebody with this body reaches when standing upright, in metres, or null if they have no body.</summary>
+    internal float? ReachOf(string who) => KindOf(who)?.Near.Right.Up;
+
+    /// <summary>
+    /// Arm-reach ratio of <paramref name="who"/> relative to the <c>tall-man</c> reference frame used to author Ring swing paths
+    /// (<c>1f</c> for <c>tall-man</c> and for anyone without a body, proportionally smaller for shorter frames).
+    /// </summary>
+    internal float ReachScaleOf(string who) => KindOf(who)?.ReachScale ?? 1f;
 
     /// <summary>For a test: where the model of somebody was put who fights or is on their feet.</summary>
     internal Transform PlaceOf(ulong id) => all[id].Stands;

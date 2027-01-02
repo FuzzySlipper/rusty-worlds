@@ -21,14 +21,14 @@ internal static class RingLook
     private static readonly Vector3 RightShoulder = new(.24f, 1.42f, 0), LeftShoulder = new(-.24f, 1.42f, 0);
 
     /// <summary>Draws him, and returns the next number that is free.</summary>
-    internal static ulong Draw(BoxWorld world, Fighter fight, ulong id, float walked, Bodies? bodies = null, double now = 0)
+    internal static ulong Draw(BoxWorld world, Fighter fight, ulong id, float walked, Bodies? bodies = null, double now = 0, string? who = null)
     {
         if (fight.Kind.Form == Form.Rat) return fight.IsOut ? id : Rat(world, fight, id, walked);
         // Whoever is through the gate isn't seen. What he let go of still lies there.
         if (fight.IsOut) return fight.Laid is { } left ? Weapon(world, fight, id, new(left.Feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -left.Yaw), Quaternion.Identity, 0), Holds.Of(fight, FightingBody.Flat(fight.Kind.Holds), 1), onBody: true, now) : id;
         // A giant is a man, only larger. His arms and his club are where the fight has them.
         float large = fight.Kind.Body.Height / 1.8f;
-        if (bodies is not null && FightingBody.Show(bodies, fight, large, now) is { } shown) return Weapon(world, fight, id, shown.Stands, shown.Holds, onBody: true, now);
+        if (bodies is not null && FightingBody.Show(bodies, fight, large, now, who) is { } shown) return Weapon(world, fight, id, shown.Stands, shown.Holds, onBody: true, now);
         (Quaternion lean, float sinks) = Lean(fight);
         Frame stands = new(fight.Feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -fight.Yaw), lean, sinks);
         Holds holds = Holds.Of(fight, fight.ArmDrawn(), large);
@@ -52,7 +52,7 @@ internal static class RingLook
     /// <summary>What his hands are at: his weapon's arm, his left hand, and for a bow the string and how far it is drawn.</summary>
     internal readonly record struct Holds(WeaponArm Arm, Vector3 Left, Vector3 String, float Draws)
     {
-        internal static Holds Of(Fighter fight, in WeaponArm arm, float large)
+        internal static Holds Of(Fighter fight, in WeaponArm arm, float large, float reach = 1f)
         {
             Held held = fight.Kind.Holds;
             // With a bow the left hand is the one in front, and the right draws the string to just before his chin.
@@ -60,11 +60,11 @@ internal static class RingLook
             Vector3 left = held switch
             {
                 // With empty hands the left one goes along with the right while he guards, and else it is held before him.
-                Held.Nothing => Vector3.Lerp(new(-.2f, 1.25f, .34f), arm.Hand * new Vector3(-1, 1, 1), fight.GuardUp),
+                Held.Nothing => Vector3.Lerp(reach == 1f ? new(-.2f, 1.25f, .34f) : new Vector3(-.2f, 1.25f, .34f) * reach, arm.Hand * new Vector3(-1, 1, 1), fight.GuardUp),
                 Held.Bow => arm.Hand,
                 Held.Gun => arm.Hand + arm.Blade * .2f,
                 Held.Axe => arm.Hand - arm.Blade * .25f,
-                _ => new Vector3(-.32f, 1.02f, .22f) * large,
+                _ => new Vector3(-.32f, 1.02f, .22f) * (reach == 1f ? large : large * reach),
             };
             return new(arm, left, arm.Hand - arm.Blade * (.16f + .2f * draws), draws);
         }

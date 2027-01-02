@@ -118,7 +118,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal StrikeLog Log { get; } = new();
 
     /// <summary>The one kind of blow that they strike, or null for all they can.</summary>
-    internal Blow? Only { get; init; }
+    internal Blow? Only { get; set; }
 
     /// <summary>The blow that the look from above shows: the last that came to its end, or the one under way before any has.</summary>
     internal Seen? Last { get; private set; }

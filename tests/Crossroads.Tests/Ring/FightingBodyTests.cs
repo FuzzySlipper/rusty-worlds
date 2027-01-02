@@ -215,4 +215,178 @@ public sealed class FightingBodyTests(ITestOutputHelper output)
             Assert.True(worstErr < .01f, $"{castName} ({expectedFrame}) combat hand off by {worstErr * 100:0.00} cm.");
         });
     }
+
+    /// <summary>
+    /// Third-person Ring swing targets scale with each loaded frame's arm reach (<c>tall-man</c> = 1.0 unchanged),
+    /// keeping the drawn sword grip anchored squarely inside the solved <c>hand_r</c> fist across <see cref="Blow.Above"/>
+    /// overhead apex, <see cref="Blow.FromRight"/>, <see cref="Blow.Thrust"/>, and <c>Guard</c> for every Crossroads frame.
+    /// </summary>
+    [Theory]
+    [InlineData("Finn", "tall-man")]
+    [InlineData("Bram", "short-man")]
+    [InlineData("Cora", "short-woman")]
+    [InlineData("Ada", "tall-woman")]
+    public void RingSwingTargetsScaleByFrameReachWithoutFloatingHilt(string castName, string expectedFrame)
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            string? bodyId = table.BodyOf(castName);
+            Assert.NotNull(bodyId);
+            Assert.Equal(expectedFrame, table.Bank.Body(bodyId).Frame);
+
+            using Bodies bodies = new(engine, world, table);
+            float? reach = bodies.ReachOf(castName);
+            Assert.NotNull(reach);
+            float scale = bodies.ReachScaleOf(castName);
+            if (expectedFrame == "tall-man") Assert.Equal(1f, scale);
+            else Assert.InRange(scale, 0.75f, 0.99f);
+
+            MotionBankHandFrame rightHand = bodies.HandFrameOf(castName, true);
+            using ContentReference model = engine.Content.OpenReference(new(table.ModelOf(bodyId)));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
+            AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+            int rightIdx = Array.FindIndex(joints, j => j.Id == "hand_r");
+
+            double now = 0;
+            float worstAboveApex = 0f, worstAboveFull = 0f, worstFromRight = 0f, worstThrust = 0f, worstGuard = 0f, worstReady = 0f;
+            bool sawAboveApex = false, sawFromRight = false, sawThrust = false, sawGuard = false, sawReady = false;
+
+            foreach (Crossroads.Ring.Blow targetBlow in (Crossroads.Ring.Blow[])[Crossroads.Ring.Blow.Above, Crossroads.Ring.Blow.FromRight, Crossroads.Ring.Blow.Thrust])
+            {
+                RingValues values = new();
+                Assert.True(values.Choose(RingValues.Sword));
+                RingFight fight = new(values, null, 7) { Rules = EmptyHands.Rules, Only = targetBlow };
+                fight.Begin(new(0, 0, -values.Foe.Threatens), default);
+                Fighter he = fight.Foes[0];
+                float large = he.Kind.Body.Height / 1.8f;
+
+                for (int step = 0; step < 60 * 10; step++, now += 1 / 60d)
+                {
+                    fight.Step(1 / 60f, default, Vector3.UnitY * 1.6f, Vector3.Normalize(he.Feet with { Y = 0 }));
+                    var shown = FightingBody.Show(bodies, he, large, now, castName);
+                    Assert.NotNull(shown);
+                    world.Publish();
+
+                    if (expectedFrame == "tall-man" && he.Is is not (DoingIs.Stagger or DoingIs.Down) && he.Bout == Bout.Fights)
+                        Assert.Equal(he.ArmDrawn().Hand, shown.Value.Holds.Arm.Hand);
+
+                    JointPose[] pose = engine.Animation.SampleJointPose(
+                        AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(100_000ul + (ulong)he.Number)!, bodies.PlaceOf(100_000ul + (ulong)he.Number), true)).ToArray();
+                    Transform wrist = pose[rightIdx].World;
+                    Vector3 solvedFist = wrist.Translation + (Fist.Held(rightHand, Vector3.Zero, wrist.Rotation).At * large);
+                    Vector3 drawnGrip = shown.Value.Stands.At(shown.Value.Holds.Arm.Hand);
+                    float gap = Vector3.Distance(solvedFist, drawnGrip);
+
+                    if (he.UnderWay is { Blow: Crossroads.Ring.Blow.Above })
+                    {
+                        worstAboveFull = MathF.Max(worstAboveFull, gap);
+                        if (he.Holds)
+                        {
+                            sawAboveApex = true;
+                            worstAboveApex = MathF.Max(worstAboveApex, gap);
+                        }
+                    }
+                    else if (he.UnderWay is { Blow: Crossroads.Ring.Blow.FromRight })
+                    {
+                        sawFromRight = true;
+                        worstFromRight = MathF.Max(worstFromRight, gap);
+                    }
+                    else if (he.UnderWay is { Blow: Crossroads.Ring.Blow.Thrust })
+                    {
+                        sawThrust = true;
+                        worstThrust = MathF.Max(worstThrust, gap);
+                    }
+                    else if (he.Is == DoingIs.Free)
+                    {
+                        sawReady = true;
+                        worstReady = MathF.Max(worstReady, gap);
+                    }
+                    if (he.Is == DoingIs.Guard && he.GuardUp > 0.9f)
+                    {
+                        sawGuard = true;
+                        worstGuard = MathF.Max(worstGuard, gap);
+                    }
+                }
+            }
+
+            // Also guarantee Guard is exercised deterministically even if random waits didn't trigger it.
+            if (!sawGuard)
+            {
+                RingValues values = new();
+                Assert.True(values.Choose(RingValues.Sword));
+                Dial? guardOften = RingValues.All.FirstOrDefault(d => d.Id == $"{RingValues.Sword}.guard.often");
+                Assert.NotNull(guardOften);
+                values.Set(guardOften, 1f);
+                RingFight fight = new(values, null, 7) { Rules = EmptyHands.Rules };
+                fight.Begin(new(0, 0, -values.Foe.Threatens), default);
+                Fighter he = fight.Foes[0];
+                float large = he.Kind.Body.Height / 1.8f;
+                for (int step = 0; step < 60 * 12; step++, now += 1 / 60d)
+                {
+                    fight.Step(1 / 60f, default, Vector3.UnitY * 1.6f, Vector3.Normalize(he.Feet with { Y = 0 }));
+                    var shown = FightingBody.Show(bodies, he, large, now, castName);
+                    Assert.NotNull(shown);
+                    world.Publish();
+                    if (he.Is == DoingIs.Guard && he.GuardUp > 0.9f)
+                    {
+                        sawGuard = true;
+                        JointPose[] pose = engine.Animation.SampleJointPose(
+                            AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(100_000ul + (ulong)he.Number)!, bodies.PlaceOf(100_000ul + (ulong)he.Number), true)).ToArray();
+                        Transform wrist = pose[rightIdx].World;
+                        Vector3 solvedFist = wrist.Translation + (Fist.Held(rightHand, Vector3.Zero, wrist.Rotation).At * large);
+                        Vector3 drawnGrip = shown.Value.Stands.At(shown.Value.Holds.Arm.Hand);
+                        worstGuard = MathF.Max(worstGuard, Vector3.Distance(solvedFist, drawnGrip));
+                    }
+                }
+            }
+
+            output.WriteLine($"{castName} ({expectedFrame}, reach={reach.Value:0.000} m, scale={scale:0.000}): AboveApex={worstAboveApex * 1000:0.00} mm, AboveFull={worstAboveFull * 1000:0.00} mm, FromRight={worstFromRight * 1000:0.00} mm, Thrust={worstThrust * 1000:0.00} mm, Guard={worstGuard * 1000:0.00} mm, Ready={worstReady * 1000:0.00} mm");
+            Assert.True(sawAboveApex, $"Never observed Blow.Above apex for {castName}.");
+            Assert.True(sawFromRight, $"Never observed Blow.FromRight for {castName}.");
+            Assert.True(sawThrust, $"Never observed Blow.Thrust for {castName}.");
+            Assert.True(sawGuard, $"Never observed Guard for {castName}.");
+            Assert.True(sawReady, $"Never observed Ready for {castName}.");
+            Assert.True(worstAboveApex <= 0.03f, $"{castName} ({expectedFrame}) Blow.Above apex grip gap {worstAboveApex * 100:0.00} cm > 3 cm.");
+            Assert.True(worstAboveFull <= 0.03f, $"{castName} ({expectedFrame}) Blow.Above full grip gap {worstAboveFull * 100:0.00} cm > 3 cm.");
+            Assert.True(worstFromRight <= 0.03f, $"{castName} ({expectedFrame}) Blow.FromRight grip gap {worstFromRight * 100:0.00} cm > 3 cm.");
+            Assert.True(worstThrust <= 0.03f, $"{castName} ({expectedFrame}) Blow.Thrust grip gap {worstThrust * 100:0.00} cm > 3 cm.");
+            Assert.True(worstGuard <= 0.03f, $"{castName} ({expectedFrame}) Guard grip gap {worstGuard * 100:0.00} cm > 3 cm.");
+            Assert.True(worstReady <= 0.03f, $"{castName} ({expectedFrame}) Ready grip gap {worstReady * 100:0.00} cm > 3 cm.");
+        });
+    }
+
+    /// <summary>Showing a shorter-frame fighter in the Ring still allocates zero bytes per step on the hot path.</summary>
+    [Fact]
+    public void ShowingAShorterFrameFighterMakesNoGarbage()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            using Bodies bodies = new(engine, world, MoveTable.Read());
+            const int steps = 60 * 15;
+            long[] least = new long[steps];
+            Array.Fill(least, long.MaxValue);
+            for (int time = 0; time < 3; time++)
+            {
+                RingValues values = new();
+                RingFight fight = new(values, null, 7) { Rules = EmptyHands.Rules };
+                fight.Begin(new(0, 0, -values.Foe.Threatens), default);
+                Fighter he = fight.Foes[0];
+                for (int step = 0; step < steps; step++)
+                {
+                    fight.Step(1 / 60f, default, Vector3.UnitY * 1.6f, Vector3.Normalize(he.Feet with { Y = 0 }));
+                    if (step % 45 == 0) fight.Strike(hard: step / 300 % 2 == 1);
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    FightingBody.Show(bodies, he, 1, (time * steps + step) / 60d, "Cora");
+                    least[step] = Math.Min(least[step], GC.GetAllocatedBytesForCurrentThread() - before);
+                    world.Publish();
+                }
+            }
+            Assert.All(least, bytes => Assert.Equal(0, bytes));
+        });
+    }
 }
