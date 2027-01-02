@@ -725,13 +725,13 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// </summary>
     public bool Reaches(Vector3 from, Vector3 place, BodySize body, IReadOnlyList<ulong> grids)
     {
+        if (ground.InDoor(body, place with { Y = from.Y }) > Touching || ground.Walled(body, from, place)) return false;
         for (int i = 0; i < grids.Count; i++)
         {
             if (!ground.Holds(grids[i], from)) continue;
             if (!ground.Admits(grids[i], place with { Y = from.Y })) return false;
             break;
         }
-        if (ground.InDoor(body, place with { Y = from.Y }) > Touching || ground.Walled(body, from, place)) return false;
         Vector3 way = (place - from) with { Y = 0f };
         if (way.LengthSquared() < .000001f) return true;
         Vector3 across = Vector3.Normalize(new Vector3(-way.Z, 0f, way.X)) * body.Radius;
