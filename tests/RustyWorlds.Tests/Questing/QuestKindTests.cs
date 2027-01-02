@@ -32,12 +32,27 @@ public sealed class QuestKindTests
         Finds(good with { Ends = [], Limits = [], Waits = [asked with { Opens = [], Starts = [] }] }, "has no way to an end");
         Finds(good with { Waits = [asked with { Opens = ["brought", "bought"] }, brought] }, "has no wait 'bought' for 'asked' to open");
         Finds(good with { Waits = [asked with { Starts = ["noon", "dusk"] }, brought] }, "has no limit 'dusk' for 'asked' to start");
+        Finds(good with { Waits = [asked with { Closes = ["missing"] }, brought] }, "has no wait 'missing' for 'asked' to close");
+        Finds(good with { Waits = [asked with { Stops = ["missing"] }, brought] }, "has no limit 'missing' for 'asked' to stop");
         Finds(good with { Waits = [.. good.Waits, Waits("asked")] }, "has 2 steps called 'asked'");
         // Nothing comes after the end, whatever the step that ends it says it opens and starts.
         Finds(good with { Waits = [asked with { Ends = "done" }, brought] }, "is over with 'asked', and nothing that this opens or starts can come",
             "never waits for 'brought', because nothing opens it", "has a limit 'noon' that nothing starts", "can't come to 'late', because nothing leads there");
-        // Also when something else leads to the same.
+        // Also when something else leads to the same, or tries to close/stop on an ending step.
         Finds(good with { Waits = [asked, brought with { Starts = ["noon"] }] }, "is over with 'brought', and nothing that this opens or starts can come");
+        Finds(good with { Waits = [asked, brought with { Closes = ["asked"] }] }, "is over with 'brought', and nothing that this opens or starts can come");
+        Finds(good with { Waits = [asked, brought with { Stops = ["noon"] }] }, "is over with 'brought', and nothing that this opens or starts can come");
+        // A limit that closes a wait or stops another limit is doing something (not a no-op).
+        QuestKind closesOnly = new("flour", ["done"], [asked with { Opens = ["brought"], Starts = ["noon"] }, brought])
+        {
+            Limits = [new("noon", _ => 12, "they bake then") { Closes = ["brought"] }],
+        };
+        Assert.Empty(QuestKind.Check([closesOnly], Told));
+        QuestKind stopsOnly = new("flour", ["done", "late"], [asked with { Opens = ["brought"], Starts = ["noon", "dusk"] }, brought])
+        {
+            Limits = [new("noon", _ => 12, "window closes") { Stops = ["dusk"] }, new("dusk", _ => 18, "too late") { Ends = "late" }],
+        };
+        Assert.Empty(QuestKind.Check([stopsOnly], Told));
         // Two that only open each other are never reached.
         Finds(good with { Waits = [.. good.Waits, Waits("to") with { AtFirst = false, Opens = ["fro"] }, Waits("fro") with { AtFirst = false, Opens = ["to"] }] },
             "never waits for 'to', because nothing opens it", "never waits for 'fro', because nothing opens it");

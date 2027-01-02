@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace RustyWorlds.Questing;
 
 /// <summary>What the player has said to somebody who asked them for something.</summary>
@@ -46,6 +48,9 @@ public sealed class Quest
 
         /// <summary>Whether it is to be asked at the next look.</summary>
         internal bool Asks = true;
+
+        /// <summary>For a wait that <see cref="Questing.Wait.Retriggers"/>: whether it is ready to fire the next time <see cref="Questing.Wait.IsSo"/> is true.</summary>
+        internal bool Armed = true;
     }
 
     /// <summary>Something it needs or has needed. While it is held it can be lost, and once it has been let go it is only still to be given back.</summary>
@@ -69,8 +74,12 @@ public sealed class Quest
     internal readonly List<Runs> Running = [];
     internal readonly List<Held> Needs = [];
 
+    private Dictionary<string, string>? facts;
+    private ReadOnlyDictionary<string, string>? readOnlyFacts;
+
     // How much has come about at one moment, for a round that never ends.
     internal double RoundAt = double.NaN;
+    internal double RoundPlayAt = double.NaN;
     internal int Rounds;
 
     internal Quest(string name, QuestKind kind, double began) => (Name, Kind, Began) = (name, kind, began);
@@ -101,12 +110,61 @@ public sealed class Quest
     public bool IsKnown => Asker is string asker && Rules is not null && Rules.Knows(asker, this);
 
     internal IQuestRules? Rules;
+    internal Quests? Owner;
 
     /// <summary>What broke in it, or null. It stands still from then on: nothing more is asked, and its limits don't come.</summary>
     public string? Fault { get; internal set; }
 
+    /// <summary>What holds this quest back (such as a prompt waiting for the player), or null while it runs freely.</summary>
+    public string? HeldBy { get; internal set; }
+
+    /// <summary>Whether this quest is currently held back by <see cref="Quests.Hold"/>.</summary>
+    public bool IsHeld => HeldBy is not null;
+
+    internal double? HeldAt;
+    internal double? HeldPlayAt;
+
     /// <summary>Whether something is still waited for in it.</summary>
     public bool IsOpen => End is null && Fault is null;
+
+    /// <summary>Durable per-quest facts set by the game, saved with the quest.</summary>
+    public IReadOnlyDictionary<string, string> Facts => facts is null ? ReadOnlyDictionary<string, string>.Empty : readOnlyFacts ??= new(facts);
+
+    /// <summary>The stored fact for <paramref name="key"/>, or null if not set.</summary>
+    public string? Fact(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return facts is not null && facts.TryGetValue(key, out string? value) ? value : null;
+    }
+
+    /// <summary>Stores or overwrites a durable per-quest fact. Cannot be called while a read-only predicate is being evaluated.</summary>
+    public void SetFact(string key, string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(value);
+        RefuseChecking();
+        (facts ??= [])[key] = value;
+    }
+
+    /// <summary>Removes a durable per-quest fact. Cannot be called while a read-only predicate is being evaluated.</summary>
+    public bool ClearFact(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        RefuseChecking();
+        return facts is not null && facts.Remove(key);
+    }
+
+    internal void RestoreFact(string key, string value) => (facts ??= [])[key] = value;
+
+    internal IReadOnlyDictionary<string, string>? CopyFacts() => facts is { Count: > 0 } ? new Dictionary<string, string>(facts) : null;
+
+    internal void ClearHold() => (HeldBy, HeldAt, HeldPlayAt) = (null, null, null);
+
+    private void RefuseChecking()
+    {
+        if (Owner?.Checking == true)
+            throw new InvalidOperationException("Quest facts cannot be modified while a read-only predicate is being evaluated.");
+    }
 
     /// <summary>What is waited for now, and which limits run, by name.</summary>
     public IEnumerable<string> Waits => Waiting.Select(static waits => waits.Wait.Name);
@@ -179,10 +237,18 @@ public sealed record QuestCame(string Name, double At);
 /// <param name="Name">Which.</param>
 /// <param name="Since">Since when.</param>
 /// <param name="Asks">Whether something has been told that it hasn't been asked about yet.</param>
-public sealed record QuestWaits(string Name, double Since, bool Asks);
+public sealed record QuestWaits(string Name, double Since, bool Asks)
+{
+    /// <summary>For a wait that <see cref="Wait.Retriggers"/>: whether it is ready to fire the next time <see cref="Wait.IsSo"/> is true.</summary>
+    public bool Armed { get; init; } = true;
+}
 
 /// <summary>A limit that is running: until when, and since when.</summary>
-public sealed record QuestRuns(string Name, double Until, double Since);
+public sealed record QuestRuns(string Name, double Until, double Since)
+{
+    /// <summary>Which clock this limit counts by.</summary>
+    public LimitCounts Counts { get; init; } = LimitCounts.Hours;
+}
 
 /// <summary>A quest as plain values, for a save.</summary>
 public sealed record QuestState(string Name, string Kind, double Began)
@@ -191,6 +257,7 @@ public sealed record QuestState(string Name, string Kind, double Began)
     public IReadOnlyList<QuestRuns> Limits { get; init; } = [];
     public IReadOnlyList<QuestCame> Came { get; init; } = [];
     public IReadOnlyList<QuestHolds> Parts { get; init; } = [];
+    public IReadOnlyDictionary<string, string>? Facts { get; init; }
     public string? End { get; init; }
     public double? EndedAt { get; init; }
     public string? Fault { get; init; }
@@ -198,6 +265,9 @@ public sealed record QuestState(string Name, string Kind, double Began)
     public double? AskedAt { get; init; }
     public QuestAnswer Answer { get; init; }
     public double? AnsweredAt { get; init; }
+    public string? HeldBy { get; init; }
+    public double? HeldAt { get; init; }
+    public double? HeldPlayAt { get; init; }
 }
 
 /// <summary>All quests as plain values, for a save.</summary>

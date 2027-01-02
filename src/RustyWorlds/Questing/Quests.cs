@@ -32,14 +32,16 @@ public sealed class Quests
     // How many under way have a wait that is asked at every look.
     private int always;
     private long taken;
-    private bool asks, moved, busy;
+    private bool asks, moved, busy, checking;
 
     // Whose step is under way.
     private Quest? doing;
-    private double? next;
+    private double? next, nextPlay;
 
-    // The last moment that anybody has said, for what breaks where nobody says one.
-    private double latest;
+    // The last moments that anybody has said, for what breaks where nobody says one and for play-time limits.
+    private double latest, latestPlay;
+
+    internal bool Checking => checking;
 
     /// <param name="kinds">Every kind there is.</param>
     /// <param name="warn">Is told in a sentence when a quest has broken or can't be read. The game goes on without it.</param>
@@ -56,15 +58,43 @@ public sealed class Quests
     /// <summary>All there have been, in the order in which they were taken, with those that are over.</summary>
     public IReadOnlyList<Quest> All => all;
 
-    /// <summary>The next moment at which a limit is past, or null while none runs.</summary>
+    /// <summary>The next moment of world time at which an <see cref="LimitCounts.Hours"/> limit is past, or null while none runs.</summary>
     public double? NextAt
     {
         get
         {
-            if (!moved) return next;
-            (next, moved) = (null, false);
-            foreach (Quest quest in open) foreach (Quest.Runs runs in quest.Running) if (!(next <= runs.Until)) next = runs.Until;
+            if (moved) RefreshNext();
             return next;
+        }
+    }
+
+    /// <summary>The next moment of play time (in seconds) at which a <see cref="LimitCounts.PlaySeconds"/> limit is past, or null while none runs.</summary>
+    public double? NextPlayAt
+    {
+        get
+        {
+            if (moved) RefreshNext();
+            return nextPlay;
+        }
+    }
+
+    private void RefreshNext()
+    {
+        (next, nextPlay, moved) = (null, null, false);
+        foreach (Quest quest in open)
+        {
+            if (quest.IsHeld) continue;
+            foreach (Quest.Runs runs in quest.Running)
+            {
+                if (runs.Limit.Counts == LimitCounts.PlaySeconds)
+                {
+                    if (!(nextPlay <= runs.Until)) nextPlay = runs.Until;
+                }
+                else
+                {
+                    if (!(next <= runs.Until)) next = runs.Until;
+                }
+            }
         }
     }
 
@@ -86,7 +116,7 @@ public sealed class Quests
     {
         if (!kinds.TryGetValue(kind, out QuestKind? its)) throw new ArgumentException($"There is no kind of quest called '{kind}'.", nameof(kind));
         latest = at;
-        Quest quest = new($"{kind}, {taken + 1}", its, at) { Rules = rules };
+        Quest quest = new($"{kind}, {taken + 1}", its, at) { Rules = rules, Owner = this };
         lacks = null;
         foreach (QuestPart part in its.Parts)
         {
@@ -101,7 +131,7 @@ public sealed class Quests
         }
         taken++;
         // One that is taken in a step of another belongs to its round, or two that take each other would never end.
-        if (doing is not null) (quest.RoundAt, quest.Rounds) = (doing.RoundAt, doing.Rounds);
+        if (doing is not null) (quest.RoundAt, quest.RoundPlayAt, quest.Rounds) = (doing.RoundAt, doing.RoundPlayAt, doing.Rounds);
         foreach (Wait wait in its.Waits) if (wait.AtFirst) quest.Waiting.Add(new(wait, at));
         all.Add(quest);
         Begin(quest);
@@ -174,8 +204,8 @@ public sealed class Quests
     {
         if (wait.Of is null) return true;
         if (quest.Fault is not null) return false;
-        bool before = busy;
-        busy = true;
+        bool before = busy, wasChecking = checking;
+        (busy, checking) = (true, true);
         try
         {
             return wait.Of(quest) is not string its || its == thing;
@@ -187,7 +217,7 @@ public sealed class Quests
         }
         finally
         {
-            busy = before;
+            (busy, checking) = (before, wasChecking);
         }
     }
 
@@ -203,6 +233,7 @@ public sealed class Quests
         for (int i = 0; i < open.Count; i++)
         {
             Quest quest = open[i];
+            if (quest.IsHeld) continue;
             if (Loses(quest, at)) return true;
             if (quest.Fault is not null)
             {
@@ -214,12 +245,25 @@ public sealed class Quests
                 Quest.Open waits = quest.Waiting[j];
                 if (!waits.Asks && waits.Wait.On.Count > 0) continue;
                 waits.Asks = false;
-                if (!IsSo(quest, waits.Wait))
+                bool isSo = IsSo(quest, waits.Wait);
+                if (quest.Fault is not null)
                 {
-                    if (quest.Fault is null) continue;
                     // The one after it has its place now.
                     i--;
                     break;
+                }
+                if (waits.Wait.Retriggers)
+                {
+                    if (!isSo)
+                    {
+                        waits.Armed = true;
+                        continue;
+                    }
+                    if (!waits.Armed) continue;
+                }
+                else if (!isSo)
+                {
+                    continue;
                 }
                 Come(quest, waits.Wait, at);
                 return true;
@@ -229,18 +273,96 @@ public sealed class Quests
         return false;
     }
 
-    /// <summary>One limit is past, at this moment, which is <see cref="NextAt"/>. Of several with the same moment it is that of the quest that was taken first.</summary>
+    /// <summary>One <see cref="LimitCounts.Hours"/> limit is past, at this moment, which is <see cref="NextAt"/>. Of several with the same moment it is that of the quest that was taken first.</summary>
     public void SettleAt(double at)
     {
         if (NextAt is not double its || its > at) return;
         latest = at;
         foreach (Quest quest in open)
+        {
+            if (quest.IsHeld) continue;
             foreach (Quest.Runs runs in quest.Running)
             {
-                if (runs.Until != its) continue;
+                if (runs.Limit.Counts != LimitCounts.Hours || runs.Until != its) continue;
                 Come(quest, runs.Limit, its);
                 return;
             }
+        }
+    }
+
+    /// <summary>
+    /// One <see cref="LimitCounts.PlaySeconds"/> limit is past, at this play time, which is <see cref="NextPlayAt"/>. Of several with the same moment
+    /// it is that of the quest that was taken first.
+    /// </summary>
+    public void SettlePlayAt(double playSeconds) => SettlePlayAt(playSeconds, latest);
+
+    /// <summary>
+    /// One <see cref="LimitCounts.PlaySeconds"/> limit is past, at this play time, recording <paramref name="at"/> as the world time
+    /// at which the step came about.
+    /// </summary>
+    public void SettlePlayAt(double playSeconds, double at)
+    {
+        latest = at;
+        latestPlay = playSeconds;
+        if (NextPlayAt is not double its || its > playSeconds) return;
+        foreach (Quest quest in open)
+        {
+            if (quest.IsHeld) continue;
+            foreach (Quest.Runs runs in quest.Running)
+            {
+                if (runs.Limit.Counts != LimitCounts.PlaySeconds || runs.Until != its) continue;
+                Come(quest, runs.Limit, at, playAt: its);
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Holds back a single quest (for example while a prompt waits for the player). Its waits, losses and limits pause while other quests continue.
+    /// Calling <see cref="Release"/> later shifts its running limits forward by the held duration.
+    /// </summary>
+    public void Hold(Quest quest, string reason, double at, double? playAt = null)
+    {
+        ArgumentNullException.ThrowIfNull(quest);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        if (quest.Owner != this) throw new ArgumentException($"'{quest.Name}' does not belong to these quests.", nameof(quest));
+        if (!quest.IsOpen) throw new InvalidOperationException($"'{quest.Name}' is over or broken and can't be held.");
+        if (quest.IsHeld) throw new InvalidOperationException($"'{quest.Name}' is already held by '{quest.HeldBy}'.");
+        if (!double.IsFinite(at)) throw new ArgumentOutOfRangeException(nameof(at));
+        if (playAt is double play && !double.IsFinite(play)) throw new ArgumentOutOfRangeException(nameof(playAt));
+        latest = at;
+        if (playAt is double p) latestPlay = p;
+        quest.HeldBy = reason;
+        quest.HeldAt = at;
+        quest.HeldPlayAt = playAt ?? latestPlay;
+        moved = true;
+    }
+
+    /// <summary>
+    /// Releases a quest previously held with <see cref="Hold"/>, shifting all of its running <see cref="LimitCounts.Hours"/> and
+    /// <see cref="LimitCounts.PlaySeconds"/> limits forward by the duration it was held and scheduling its open waits to be checked at the next look.
+    /// </summary>
+    public void Release(Quest quest, double at, double? playAt = null)
+    {
+        ArgumentNullException.ThrowIfNull(quest);
+        if (quest.Owner != this) throw new ArgumentException($"'{quest.Name}' does not belong to these quests.", nameof(quest));
+        if (!double.IsFinite(at)) throw new ArgumentOutOfRangeException(nameof(at));
+        if (playAt is double play && !double.IsFinite(play)) throw new ArgumentOutOfRangeException(nameof(playAt));
+        if (!quest.IsHeld) return;
+        latest = at;
+        if (playAt is double p) latestPlay = p;
+        double hoursShift = quest.HeldAt is double heldAt ? Math.Max(0, at - heldAt) : 0;
+        double playShift = quest.HeldPlayAt is double heldPlayAt ? Math.Max(0, (playAt ?? latestPlay) - heldPlayAt) : 0;
+        for (int i = 0; i < quest.Running.Count; i++)
+        {
+            Quest.Runs runs = quest.Running[i];
+            double shift = runs.Limit.Counts == LimitCounts.PlaySeconds ? playShift : hoursShift;
+            if (shift > 0) quest.Running[i] = runs with { Until = runs.Until + shift };
+        }
+        quest.ClearHold();
+        foreach (Quest.Open waits in quest.Waiting) waits.Asks = true;
+        foreach (Quest.Held held in quest.Needs) held.Asks = !held.IsLet;
+        (asks, moved) = (true, true);
     }
 
     /// <summary>
@@ -309,6 +431,7 @@ public sealed class Quests
         ArgumentNullException.ThrowIfNull(when);
         yield return $"{quest.Name}: {(quest.End is string end ? $"over since {when(quest.EndedAt!.Value)}: {end}" : "under way")}, taken {when(quest.Began)}";
         if (quest.Fault is string fault) yield return $"  broken: {fault}";
+        if (quest.HeldBy is string heldBy) yield return $"  held: {heldBy}{(quest.HeldAt is double heldAt ? $" since {when(heldAt)}" : "")}";
         if (quest.Asker is string asker)
         {
             string said = quest.Answer switch
@@ -323,10 +446,13 @@ public sealed class Quests
         }
         foreach (Quest.Open waits in quest.Waiting)
         {
-            yield return $"  waits for '{waits.Wait.Name}' since {when(waits.Since)}{(waits.Wait.Needs.Length > 0 ? $": {waits.Wait.Needs}" : "")}";
+            yield return $"  waits for '{waits.Wait.Name}' since {when(waits.Since)}{(waits.Wait.Retriggers && !waits.Armed ? " (waiting to reset)" : "")}{(waits.Wait.Needs.Length > 0 ? $": {waits.Wait.Needs}" : "")}";
             yield return $"    asked {(waits.Wait.On.Count == 0 ? "at every look" : $"when told of: {string.Join(", ", waits.Wait.On)}{(waits.Asks ? ", and so at the next look" : "")}")}";
         }
-        foreach (Quest.Runs runs in quest.Running) yield return $"  '{runs.Limit.Name}' comes {when(runs.Until)}, and runs since {when(runs.Since)}: {runs.Limit.Why}";
+        foreach (Quest.Runs runs in quest.Running)
+            yield return runs.Limit.Counts == LimitCounts.PlaySeconds
+                ? $"  '{runs.Limit.Name}' comes at {runs.Until:0.##}s of play, and runs since {runs.Since:0.##}s: {runs.Limit.Why}"
+                : $"  '{runs.Limit.Name}' comes {when(runs.Until)}, and runs since {when(runs.Since)}: {runs.Limit.Why}";
         foreach (Quest.Held held in quest.Needs)
             yield return held switch
             {
@@ -335,6 +461,9 @@ public sealed class Quests
                 { GivenBack: double back } => $"  had '{held.What}' for '{held.Part.Name}' since {when(held.Since)}, given back {when(back)}",
                 _ => $"  had '{held.What}' for '{held.Part.Name}' since {when(held.Since)}, still to be given back: {held.StillToDo}",
             };
+        if (quest.Facts.Count > 0)
+            foreach (string key in quest.Facts.Keys.OrderBy(static key => key, StringComparer.Ordinal))
+                yield return $"  fact '{key}' = {quest.Facts[key]}";
         foreach (QuestCame came in quest.Before) yield return $"  '{came.Name}' came about {when(came.At)}";
     }
 
@@ -346,10 +475,11 @@ public sealed class Quests
         [
             .. all.Select(static quest => new QuestState(quest.Name, quest.Kind.Name, quest.Began)
             {
-                Waits = [.. quest.Waiting.Select(static waits => new QuestWaits(waits.Wait.Name, waits.Since, waits.Asks))],
-                Limits = [.. quest.Running.Select(static runs => new QuestRuns(runs.Limit.Name, runs.Until, runs.Since))],
+                Waits = [.. quest.Waiting.Select(static waits => new QuestWaits(waits.Wait.Name, waits.Since, waits.Asks) { Armed = waits.Armed })],
+                Limits = [.. quest.Running.Select(static runs => new QuestRuns(runs.Limit.Name, runs.Until, runs.Since) { Counts = runs.Limit.Counts })],
                 Came = [.. quest.Before],
                 Parts = [.. quest.Parts],
+                Facts = quest.CopyFacts(),
                 End = quest.End,
                 EndedAt = quest.EndedAt,
                 Fault = quest.Fault,
@@ -357,6 +487,9 @@ public sealed class Quests
                 AskedAt = quest.AskedAt,
                 Answer = quest.Answer,
                 AnsweredAt = quest.AnsweredAt,
+                HeldBy = quest.HeldBy,
+                HeldAt = quest.HeldAt,
+                HeldPlayAt = quest.HeldPlayAt,
             }),
             .. unread,
         ]);
@@ -375,7 +508,7 @@ public sealed class Quests
         owing.Clear();
         unread.Clear();
         hear.Clear();
-        (taken, always, asks, moved) = (saved.Taken, 0, false, true);
+        (taken, always, asks, moved, latestPlay) = (saved.Taken, 0, false, true, 0);
         foreach (QuestState its in saved.Quests)
         {
             QuestState state = its;
@@ -389,12 +522,17 @@ public sealed class Quests
             QuestKind kind = kinds[state.Kind];
             Quest quest = new(state.Name, kind, state.Began)
             {
-                End = state.End, EndedAt = state.EndedAt, Fault = state.Fault, Rules = rules,
+                End = state.End, EndedAt = state.EndedAt, Fault = state.Fault, Rules = rules, Owner = this,
                 Asker = state.Asker, AskedAt = state.AskedAt, Answer = state.Answer, AnsweredAt = state.AnsweredAt,
+                HeldBy = state.HeldBy, HeldAt = state.HeldAt, HeldPlayAt = state.HeldPlayAt,
             };
+            if (state.Facts is not null)
+                foreach ((string key, string value) in state.Facts)
+                    if (!string.IsNullOrWhiteSpace(key) && value is not null)
+                        quest.RestoreFact(key, value);
             foreach (QuestWaits waits in state.Waits)
             {
-                quest.Waiting.Add(new(kind.WaitOf(waits.Name)!, waits.Since) { Asks = waits.Asks });
+                quest.Waiting.Add(new(kind.WaitOf(waits.Name)!, waits.Since) { Asks = waits.Asks, Armed = waits.Armed });
                 asks |= waits.Asks;
             }
             foreach (QuestRuns runs in state.Limits) quest.Running.Add(new(kind.LimitOf(runs.Name)!, runs.Until, runs.Since));
@@ -425,7 +563,7 @@ public sealed class Quests
 
     private bool IsSo(Quest quest, Wait wait)
     {
-        busy = true;
+        (busy, checking) = (true, true);
         try
         {
             return wait.IsSo(quest);
@@ -437,7 +575,7 @@ public sealed class Quests
         }
         finally
         {
-            busy = false;
+            (busy, checking) = (false, false);
         }
     }
 
@@ -451,7 +589,7 @@ public sealed class Quests
             held.Asks = false;
             QuestStep comes;
             string? another = null;
-            busy = true;
+            (busy, checking) = (true, true);
             try
             {
                 if (!IsLost(quest, held)) continue;
@@ -464,7 +602,7 @@ public sealed class Quests
             }
             finally
             {
-                busy = false;
+                (busy, checking) = (false, false);
             }
             Come(quest, comes, at, held, another);
             return true;
@@ -522,9 +660,11 @@ public sealed class Quests
     /// <param name="at">When.</param>
     /// <param name="lost">What is lost with it, or null.</param>
     /// <param name="another">Who or what takes the place of that, or null.</param>
-    private void Come(Quest quest, QuestStep step, double at, Quest.Held? lost = null, string? another = null)
+    /// <param name="playAt">Current play time in seconds, or null to use the latest known.</param>
+    private void Come(Quest quest, QuestStep step, double at, Quest.Held? lost = null, string? another = null, double? playAt = null)
     {
-        if (quest.RoundAt != at) (quest.RoundAt, quest.Rounds) = (at, 0);
+        double currentPlay = playAt ?? latestPlay;
+        if (quest.RoundAt != at || quest.RoundPlayAt != currentPlay) (quest.RoundAt, quest.RoundPlayAt, quest.Rounds) = (at, currentPlay, 0);
         if (++quest.Rounds > MostAtOnce)
         {
             Break(quest, $"it goes round for ever at one moment, and has come to '{step.Name}' again.");
@@ -546,13 +686,18 @@ public sealed class Quests
             }
             List<Quest.Runs> starts = [];
             List<Wait> opens = [];
+            List<Wait> closes = [];
+            List<Limit> stops = [];
+            foreach (string name in step.Closes) closes.Add(quest.Kind.WaitOf(name) ?? throw new InvalidOperationException($"there is no wait '{name}'."));
+            foreach (string name in step.Stops) stops.Add(quest.Kind.LimitOf(name) ?? throw new InvalidOperationException($"there is no limit '{name}'."));
             foreach (string name in step.Starts)
             {
                 Limit limit = quest.Kind.LimitOf(name) ?? throw new InvalidOperationException($"there is no limit '{name}'.");
                 double until = limit.Until(quest);
                 if (!double.IsFinite(until)) throw new InvalidOperationException($"'{name}' can't be until {until}.");
+                double origin = limit.Counts == LimitCounts.PlaySeconds ? currentPlay : at;
                 // One that is past already is due now, and not at a moment that has gone by.
-                starts.Add(new(limit, Math.Max(until, at), at));
+                starts.Add(new(limit, Math.Max(until, origin), origin));
             }
             string? asker = step.Offers?.Invoke(quest);
             if (step.Offers is not null && string.IsNullOrWhiteSpace(asker)) throw new InvalidOperationException("there is nobody to ask for it.");
@@ -561,10 +706,22 @@ public sealed class Quests
             foreach (string name in step.Opens) opens.Add(quest.Kind.WaitOf(name) ?? throw new InvalidOperationException($"there is no wait '{name}'."));
             written = true;
 
-            quest.Waiting.RemoveAll(waits => waits.Wait == step);
+            if (step is Wait fired)
+            {
+                if (fired.Retriggers)
+                {
+                    if (quest.WaitsFor(fired.Name) is Quest.Open openWait) openWait.Armed = false;
+                }
+                else if (!fired.Repeats)
+                {
+                    quest.Waiting.RemoveAll(waits => waits.Wait == step);
+                }
+            }
             quest.Running.RemoveAll(runs => runs.Limit == step);
             quest.Before.RemoveAll(came => came.Name == step.Name);
             quest.Before.Add(new(step.Name, at));
+            foreach (Wait wait in closes) quest.Waiting.RemoveAll(waits => waits.Wait == wait);
+            foreach (Limit limit in stops) quest.Running.RemoveAll(runs => runs.Limit == limit);
             foreach (Quest.Runs its in starts)
             {
                 quest.Running.RemoveAll(runs => runs.Limit == its.Limit);
@@ -585,6 +742,7 @@ public sealed class Quests
             if (step.Ends is string end)
             {
                 (quest.End, quest.EndedAt) = (end, at);
+                quest.ClearHold();
                 quest.Waiting.Clear();
                 quest.Running.Clear();
                 Leave(quest);
@@ -613,6 +771,7 @@ public sealed class Quests
     private void Break(Quest quest, string why)
     {
         quest.Fault = why;
+        quest.ClearHold();
         Leave(quest);
         warn($"The quest '{quest.Name}' has broken and stands still: {why}");
         // Nobody waits for ever at the mill for a quest that goes no further.
