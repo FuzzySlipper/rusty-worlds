@@ -12,7 +12,7 @@ internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMark
 {
     /// <summary>How much somebody can carry, how many places the player's pack has, and how many of them stand in a row.</summary>
     internal const ulong Carries = 16;
-    internal const int Places = 12, InARow = 4;
+    internal const int Places = 48, InARow = 8;
 
     /// <summary>How much more goes into the pockets of a coat, which weighs something itself.</summary>
     internal const ulong InPockets = 8;

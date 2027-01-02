@@ -17,10 +17,13 @@ internal sealed class StreetGoods(EntityStore entities, Ownership whose, ItemMar
     internal const ulong Carries = 12;
 
     /// <summary>How many places the player's pack has. That is more than ever are full.</summary>
-    internal const int Places = 12;
+    internal const int Places = 48;
 
     /// <summary>How many of them stand in a row.</summary>
-    internal const int InARow = 4;
+    internal const int InARow = 8;
+
+    /// <summary>How many places a barrel, chest, or stall shows in the transfer grid.</summary>
+    internal const int ContainerPlaces = 48;
 
     /// <summary>What one of it is worth in the shop, in coins.</summary>
     internal static ulong Worth(ItemDefinitionId item) => item == Bread.Id || item == Goods.Apple.Id ? Trades.ForGoods : item == Ring.Id ? Trades.ForARing : 0;

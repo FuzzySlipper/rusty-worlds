@@ -19,7 +19,7 @@ internal sealed class WagonGoods(Action<string> warn) : IContentRules
     internal const ulong Carries = 34;
 
     /// <summary>How many places of the player's pack stand in a row. There is another row when they are full, because only the weight counts.</summary>
-    internal const int InARow = 4;
+    internal const int InARow = 8;
 
     internal static ulong Weighs(ItemDefinitionId item) => item == Log.Id ? 6ul : item == Shot.Id ? 4ul : 1ul;
 

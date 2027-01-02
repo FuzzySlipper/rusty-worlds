@@ -274,24 +274,28 @@ $report.cursorStates["gameMenu"] = [Win11UiInput]::IsOsCursorShowing()
 [Win11UiInput]::TapKey($VK_DOWN, 40)
 [Win11UiInput]::TapKey($VK_ENTER, 50)
 Start-Sleep -Milliseconds 380
-$setChk = Ui-Json '(function(){var tr=document.querySelector(".worlds-game-menu__tabs");var tips=document.querySelectorAll(".worlds-game-menu__setting[data-tooltip]").length;return JSON.stringify({tabsOpen:!!(tr&&!tr.hidden),inlineTooltips:tips});})()'
+$setChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var tr=m?m.querySelector(".worlds-game-menu__tabs"):null;var tips=m?m.querySelectorAll(".worlds-game-menu__setting-row[data-tooltip]").length:0;var customSliders=m?m.querySelectorAll(".worlds-slider").length:0;var nativeRanges=m?[].slice.call(m.querySelectorAll("input")).filter(function(i){return i.type==="range";}).length:-1;return JSON.stringify({tabsOpen:!!(tr&&!tr.hidden),inlineTooltips:tips,customSliders:customSliders,nativeRanges:nativeRanges});})()'
 $report.checks["settingsArrowEnter"] = ($null -ne $setChk -and $setChk.tabsOpen)
 $report.checks["settingsNoDupTooltips"] = ($null -ne $setChk -and $setChk.inlineTooltips -eq 0)
+$report.checks["settingsNoNativeBlueRanges"] = ($null -ne $setChk -and $setChk.nativeRanges -eq 0)
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02-settings.png"))
 
-# Tab cycle to Accessibility & Skin
-[Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 140
+# Tab cycle to Graphics (custom FOV slider) -> Audio (custom volume sliders) -> Accessibility & Skin
+[Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 180
+$gfxChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var nr=m?[].slice.call(m.querySelectorAll("input")).filter(function(i){return i.type==="range";}).length:-1;return JSON.stringify({customSliders:m?m.querySelectorAll(".worlds-slider").length:0,nativeRanges:nr});})()'
+$report.checks["settingsCustomSlidersRendered"] = ($null -ne $gfxChk -and $gfxChk.customSliders -gt 0 -and $gfxChk.nativeRanges -eq 0)
+[Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02a-settings-graphics.png"))
 [Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 140
 [Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 320
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02b-settings-access.png"))
 
 # Live-swap skin to Dark Stone (Dagger preset) and capture, then restore Tavern Brass
-[void](Debug-Exec 'engine.ui.eval (function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var btns=r?r.querySelectorAll("button"):[];if(btns.length>=2)btns[1].click();return "ok";})()')
+[void](Debug-Exec 'engine.ui.eval (function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting-row"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var btns=r?r.querySelectorAll("button"):[];if(btns.length>=2)btns[1].click();return "ok";})()')
 Start-Sleep -Milliseconds 350
 $skinNext = Ui-Json '(function(){var list=document.querySelector(".worlds-game-menu__settings-list");return JSON.stringify({text:list?list.textContent:""});})()'
 $report.checks["skinSwappedStone"] = ($null -ne $skinNext -and $skinNext.text -match "Dark Stone")
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02c-skin-stone.png"))
-[void](Debug-Exec 'engine.ui.eval (function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var btns=r?r.querySelectorAll("button"):[];if(btns.length>=1)btns[0].click();return "ok";})()')
+[void](Debug-Exec 'engine.ui.eval (function(){var rows=[].slice.call(document.querySelectorAll(".worlds-game-menu__setting-row"));var r=rows.find(function(x){return x.textContent.indexOf("UI Theme Skin")>=0;});var btns=r?r.querySelectorAll("button"):[];if(btns.length>=1)btns[0].click();return "ok";})()')
 Start-Sleep -Milliseconds 250
 
 # Exit Settings -> Main -> Gameplay
@@ -300,6 +304,8 @@ Start-Sleep -Milliseconds 250
 
 # 3. Character Sheet (Y)
 [Win11UiInput]::TapKey($VK_Y); Start-Sleep -Milliseconds 400
+$charChk = Ui-Json '(function(){var img=document.querySelector(".worlds-character__portrait-img");return JSON.stringify({portraitW:img?img.naturalWidth:0,portraitH:img?img.naturalHeight:0});})()'
+$report.checks["characterPortraitLoaded"] = ($null -ne $charChk -and $charChk.portraitW -gt 0)
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-03-character.png"))
 $report.cursorStates["character"] = [Win11UiInput]::IsOsCursorShowing()
 [Win11UiInput]::TapKey($VK_ESC); Start-Sleep -Milliseconds 300
@@ -373,6 +379,10 @@ if ($StartScene -eq "street") {
 } else {
     [Win11UiInput]::TapKey($VK_I); Start-Sleep -Milliseconds 420
 }
+$packAudit = Ui-Json '(function(){var sides=[].slice.call(document.querySelectorAll(".worlds-pack .side:not(.gear)"));var ownSlots=sides[1]?sides[1].querySelectorAll(".place").length:(sides[0]?sides[0].querySelectorAll(".place").length:0);var visMarks=[].slice.call(document.querySelectorAll(".worlds-pack .place .mark")).filter(function(m){return !m.hidden && m.offsetWidth>0 && m.textContent.trim()!=="";}).length;var hSlots=[].slice.call(document.querySelectorAll(".worlds-hotbar .place")).map(function(e){var r=e.getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height)};});var uniformHotbar=hSlots.length>0 && hSlots.every(function(s){return Math.abs(s.w-hSlots[0].w)<=1 && Math.abs(s.h-hSlots[0].h)<=1 && Math.abs(s.w-s.h)<=1;});return JSON.stringify({ownSlots:ownSlots,visMarks:visMarks,hotbarSlots:hSlots.length,uniformHotbar:uniformHotbar});})()'
+$report.checks["inventory48Slots"] = ($null -ne $packAudit -and $packAudit.ownSlots -ge 48)
+$report.checks["inventoryUnnumbered"] = ($null -ne $packAudit -and $packAudit.visMarks -eq 0)
+$report.checks["hotbarUniformSquares"] = ($null -ne $packAudit -and $packAudit.uniformHotbar)
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-06-inventory.png"))
 $report.cursorStates["inventory"] = [Win11UiInput]::IsOsCursorShowing()
 
@@ -430,7 +440,7 @@ $corners = New-Object System.Collections.ArrayList
 [void]$corners.Add(@($CX, ($rect.Bottom - 12)))
 
 for ($i = 0; $i -lt $DragIterations; $i++) {
-    $sx = $sx0 + (($i % 2) * 80)
+    $sx = $sx0 + (($i % 2) * 59)
     $sy = $sy0
     $mode = $i % 5
     [Win11UiInput]::SetCursorPos($sx, $sy); Start-Sleep -Milliseconds 18

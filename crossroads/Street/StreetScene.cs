@@ -53,7 +53,7 @@ internal sealed class StreetScene : IScene
         if (night) lights = making.Own(new NightLights(making.Engine));
         Street = new Street(making.Engine, Session, making.Play, saved, night);
         everyone = new RosterThings(Street.Ledger, Street.Roster, Street.Player, Street.Lying, (who, _) => new Thing(Street.NameOf(who), ThingKind.Someone, default, default));
-        Hotbar = saved?.Hotbar ?? new([.. new Asked?[StreetGoods.InARow], new("eat", "apple"), new("pack")]);
+        Hotbar = saved?.Hotbar ?? new([.. new Asked?[4], new("eat", "apple"), new("pack")]);
         OwnCommands = saved?.OwnCommands;
         Spot start = Street.Roster.Where(Street.Player)!.Value;
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
@@ -94,7 +94,7 @@ internal sealed class StreetScene : IScene
     public HotbarState Hotbar { get => Street.Hotbar?.Save() ?? field; }
     public HotbarState? OwnCommands { get => own?.Save() ?? field; }
     public void Opens(Hotbar hotbar, Hotbar ownCommands) => (Street.Hotbar, own) = (hotbar, ownCommands);
-    public int OfThePack => StreetGoods.InARow;
+    public int OfThePack => 4;
     public IReadOnlyList<RingLine> OnTheRing => Night is not null ? [new("Why?", new("why")), new("What each has taken in", new("heads"))] : [new("Your journal", new(Notebook.OpenAction)), new("Eat an apple", new("eat", "apple"))];
     private Hotbar? own;
     public bool PackHasPlaces => true;

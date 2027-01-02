@@ -4,8 +4,8 @@
          the one Engine version it was built for. The hashes are on the release page, with all four lines ready to paste. -->
     <RustyEnginePackageVersion>0.1.0-dev.cf7adc488fd7</RustyEnginePackageVersion>
     <WorldsVersion>0.1.151-dev</WorldsVersion>
-    <WorldsSha256>d79e5b0c9fdc25935e2b354509c5d619364b333ac066339041fcf3c9e3f398ce</WorldsSha256>
-    <WorldsLandSha256>b385481f16b4acdd2e96a8c36fa8f212047eb12712e70b946ebe83ae98647b81</WorldsLandSha256>
+    <WorldsSha256>aec154270c0871877e86dd7865db71de739490ee5750b5a3809317fe87b482b3</WorldsSha256>
+    <WorldsLandSha256>080a109679991ea53ad59e99bf937737fe2127b95031e188b680cca949d58c22</WorldsLandSha256>
 
     <!-- The product `rusty dev` and `rusty build` run when no project is named. -->
     <RustyEngineProject>Crossroads.csproj</RustyEngineProject>

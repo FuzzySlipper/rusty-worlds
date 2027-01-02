@@ -98,9 +98,9 @@ public sealed partial class StreetTests
         Assert.Null(product.Stage.Ask(new("pack")));
         window.Update(1);
         string bread = search.Mine.Places[0]!.Value.Lot.Key;
-        window.Send(Page(new { act = "pick", own = true, place = 0, key = bread }), Page(new { act = "put", own = true, place = 6, key = (string?)null, carries = bread }), Key(KeyboardControl.ArrowUp, InputEdge.Pressed), Key(KeyboardControl.ArrowUp, InputEdge.Released));
+        window.Send(Page(new { act = "pick", own = true, place = 0, key = bread }), Page(new { act = "put", own = true, place = StreetGoods.InARow + 2, key = (string?)null, carries = bread }), Key(KeyboardControl.ArrowUp, InputEdge.Pressed), Key(KeyboardControl.ArrowUp, InputEdge.Released));
         window.Update(1);
-        Assert.Equal((null, "bread", 2), (search.Mine.Places[0], search.Mine.Places[6]?.Name, search.Chosen));
+        Assert.Equal((null, "bread", 2), (search.Mine.Places[0], search.Mine.Places[StreetGoods.InARow + 2]?.Name, search.Chosen));
         window.Send(Page(new { act = "close" }));
         window.Update(1);
         Assert.False(search.IsOpen);
