@@ -23,6 +23,16 @@ internal sealed class VillageCombat : IDisposable
     private const ulong FirstWeapon = 200_000;
     private const ulong FirstDroppedWeapon = 400_000;
     private const float DroppedClearance = 0.025f;
+    private const int MaxPendingRagdollFrames = 2;
+
+    private static readonly HumanoidRagdollTuning RagdollTuning = new(
+        CollisionGroups: 1u,
+        CollisionMask: uint.MaxValue,
+        Friction: 0.75f,
+        Restitution: 0.04f,
+        LinearDamping: 0.35f,
+        AngularDamping: 0.85f,
+        Blend: 1f);
 
     private static readonly Move[] SwordCombo = [Move.StrikesRight, Move.StrikesAbove, Move.Stabs];
     private static readonly ClipStep[] BaseStanceChain = [new("Ready", 1f, Rate: 1f, CrossfadeSeconds: 0.1f, Loop: true)];
@@ -182,11 +192,43 @@ internal sealed class VillageCombat : IDisposable
         }
     }
 
+    /// <summary>
+    /// Releases any active <see cref="HumanoidRagdoll"/> for an actor that has recovered to <see cref="Fate.Alive"/>
+    /// (e.g. a <see cref="Fate.Down"/> guard or villager helped up or rested) before <see cref="Bodies.Show"/> runs,
+    /// disposing the ragdoll first and resetting the underlying <see cref="AnimationInstance"/> cleanly.
+    /// </summary>
+    internal void EnsureStanding(ActorId who, ulong bodyId)
+    {
+        if (!fighters.TryGetValue(who.Value, out FighterState? state)) return;
+        state.PendingRagdollFrames = 0;
+        if (state.Ragdoll is null) return;
+
+        state.Ragdoll.Dispose();
+        state.Ragdoll = null;
+        activeRagdolls.Remove(state);
+        if (activeRagdolls.Count == 0)
+            hasAwakeRagdoll = false;
+        bodies.ReleaseRagdoll(bodyId);
+    }
+
+    /// <summary>Returns the current world-space ground position of a fallen ragdoll (for help-up markers), or <paramref name="fallback"/>.</summary>
+    internal Vector3 FallenPositionOf(ActorId who, Vector3 fallback)
+    {
+        if (fighters.TryGetValue(who.Value, out FighterState? state) && state.Ragdoll is { IsDisposed: false } ragdoll)
+        {
+            Vector3 root = ragdoll.RootPosition;
+            if (float.IsFinite(root.X) && float.IsFinite(root.Y) && float.IsFinite(root.Z))
+                return new Vector3(root.X, MathF.Max(fallback.Y, root.Y), root.Z);
+        }
+        return fallback;
+    }
+
     /// <summary>Applies hit-reaction overlays and attaches hand weapons via <see cref="HeldProp"/> for an alive humanoid.</summary>
-    internal void ShowAlive(ActorId who, ulong bodyId, string name, Weapon? weapon, in Blowing? blow)
+    internal void ShowAlive(ActorId who, ulong bodyId, string name, Weapon? weapon, in Blowing? blow, bool inCombat = false)
     {
         FighterState state = GetOrCreate(who, name);
         state.EligibleForRagdoll = true;
+        state.PendingRagdollFrames = 0;
         Standing currentStanding = village.Roster.StandingOf(who);
         state.LastYaw = currentStanding.Yaw;
         state.HasLastYaw = true;
@@ -222,7 +264,7 @@ internal sealed class VillageCombat : IDisposable
         if (weapon is null) return;
         state.LastWeapon = weapon;
 
-        if (!bodies.PoseWield(bodyId, weapon, blow)) return;
+        if (!bodies.PoseWield(bodyId, weapon, blow, inCombat)) return;
         if (weapon.Parts.Length == 0) return;
         if (!bodies.TryGetHandFrame(bodyId, right: true, out MotionBankHandFrame handFrame)) return;
 
@@ -302,34 +344,52 @@ internal sealed class VillageCombat : IDisposable
     }
 
     /// <summary>
-    /// Renders a live-killed humanoid via <see cref="HumanoidRagdoll"/> (spawning the ragdoll + applying directional
-    /// strike impulse + dropping their weapon on the death frame). Returns false for cold-loaded corpses, previously
-    /// departed corpses, or non-humanoids so <see cref="VillageScene"/> falls back cleanly to <see cref="Move.Lie"/>.
+    /// Renders a live-killed (<see cref="Fate.Dead"/>) or knocked-down (<see cref="Fate.Down"/>) humanoid via
+    /// <see cref="HumanoidRagdoll"/> (spawning the ragdoll + applying directional knockback impulse + dropping their
+    /// weapon on the fall frame). Returns false for cold-loaded bodies, previously departed bodies, or non-humanoids so
+    /// <see cref="VillageScene"/> falls back cleanly to <see cref="Move.Lie"/>.
     /// </summary>
-    internal bool TryShowDead(ActorId who, ulong bodyId, string name, in Standing standing)
+    internal bool TryShowFallen(ActorId who, ulong bodyId, string name, in Standing standing, double now)
     {
-        if (standing.Fate != Fate.Dead) return false;
+        if (standing.Fate == Fate.Alive) return false;
         if (!fighters.TryGetValue(who.Value, out FighterState? state)) return false;
 
         if (state.Ragdoll is not null)
             return bodies.ShowRagdoll(bodyId);
 
         if (!state.EligibleForRagdoll) return false;
-        // Consume live-death eligibility immediately so death triggers at most once and never replays on return or after Move.Lie.
-        state.EligibleForRagdoll = false;
 
-        if (!bodies.TryGetRagdollSource(
-                bodyId,
-                out AnimationInstance instance,
-                out RenderResource mesh,
-                out Transform stands,
-                out MotionBankHandFrame handFrame,
-                out uint handJoint))
-            return false;
+        bool hasSource = bodies.TryGetRagdollSource(
+            bodyId,
+            out AnimationInstance instance,
+            out RenderResource mesh,
+            out Transform stands,
+            out MotionBankHandFrame handFrame,
+            out uint handJoint);
 
         // Engine requires the AnimationInstance to have an evaluated pose from a prior engine tick before CreateRagdoll.
-        ReadOnlySpan<JointPose> liveJoints = engine.Animation.ReadJointPose(instance).Joints.Span;
-        if (liveJoints.Length == 0) return false;
+        // If an actor crossed an LOD boundary on the previous frame, allow a brief 2-frame grace window so the fresh
+        // AnimationInstance ticks once instead of silently snapping to Move.Lie.
+        ReadOnlySpan<JointPose> liveJoints = hasSource
+            ? engine.Animation.ReadJointPose(instance).Joints.Span
+            : ReadOnlySpan<JointPose>.Empty;
+
+        if (!hasSource || liveJoints.Length == 0)
+        {
+            if (state.PendingRagdollFrames < MaxPendingRagdollFrames)
+            {
+                state.PendingRagdollFrames++;
+                if (hasSource)
+                    return bodies.ShowRagdoll(bodyId);
+                return bodies.Show(bodyId, name, Move.Ready, standing.Feet, standing.Yaw, now);
+            }
+            state.EligibleForRagdoll = false;
+            return false;
+        }
+
+        // Consume live-fall eligibility now so collapse triggers at most once and never replays on return or after Move.Lie.
+        state.EligibleForRagdoll = false;
+        state.PendingRagdollFrames = 0;
 
         HumanoidRagdollRig? rig = ResolveRagdollRig(mesh);
         if (rig is null) return false;
@@ -350,15 +410,23 @@ internal sealed class VillageCombat : IDisposable
             dynWorld,
             instance,
             rig,
-            HumanoidRagdollTuning.Default);
+            RagdollTuning);
 
         Vector3 dir = state.LastHit.Direction.LengthSquared() > 1e-6f
             ? state.LastHit.Direction
             : -Facing.Forward(standing.Yaw);
-        float horizontal = state.LastHit.Heavy ? 155f : 120f;
-        float lift = state.LastHit.Heavy ? 30f : 20f;
+        bool lethal = standing.Fate == Fate.Dead;
+        float horizontal = state.LastHit.Heavy
+            ? (lethal ? 155f : 135f)
+            : (lethal ? 120f : 105f);
+        float lift = state.LastHit.Heavy
+            ? (lethal ? 26f : 20f)
+            : (lethal ? 18f : 14f);
+        float spinSign = state.LastHit.Side != 0
+            ? state.LastHit.Side
+            : ((who.Value & 1UL) == 0UL ? 1f : -1f);
         Vector3 impulse = dir * horizontal + Vector3.UnitY * lift;
-        Vector3 torque = Vector3.Cross(Vector3.UnitY, dir) * 10f + Vector3.UnitY * 7f;
+        Vector3 torque = Vector3.Cross(Vector3.UnitY, dir) * 10f + Vector3.UnitY * (7f * spinSign);
         ragdoll.ApplyHitImpulse(engine.Dynamics, RagdollRegion.Chest, impulse, torque);
 
         state.Ragdoll = ragdoll;
@@ -368,6 +436,10 @@ internal sealed class VillageCombat : IDisposable
         TotalRagdollsSpawned++;
         return bodies.ShowRagdoll(bodyId);
     }
+
+    /// <summary>Backwards-compatible alias for <see cref="TryShowFallen"/> used by existing tests.</summary>
+    internal bool TryShowDead(ActorId who, ulong bodyId, string name, in Standing standing) =>
+        standing.Fate == Fate.Dead && TryShowFallen(who, bodyId, name, in standing, village.Hours.Clock.Played);
 
     /// <summary>Draws all dropped weapons resting on the village ground with 0 bytes/frame allocated.</summary>
     internal void DrawDroppedWeapons()
@@ -641,6 +713,7 @@ internal sealed class VillageCombat : IDisposable
         internal ActorId ActorId => actorId;
         internal MotionSequence Sequence { get; } = new();
         internal bool EligibleForRagdoll;
+        internal int PendingRagdollFrames;
         internal bool HasLastYaw;
         internal float LastYaw;
         internal RenderResource? LastMesh;

@@ -54,6 +54,9 @@ internal sealed class Townsperson(string who, float braves, bool bold = false) :
     /// <summary>Whether they go for somebody.</summary>
     internal bool Fights => fights is not null;
 
+    /// <summary>Whom they are fighting, if anyone.</summary>
+    internal ActorId? Target => fights;
+
     public Wish Choose(Knowing knowing)
     {
         Flees = false;
@@ -109,6 +112,12 @@ internal sealed class Follower(ActorId leader, bool fighter = true) : IMind, IEx
 {
     private ActorId? fights;
 
+    /// <summary>Whether they are currently fighting somebody.</summary>
+    internal bool Fights => fights is not null;
+
+    /// <summary>Whom they are fighting, if anyone.</summary>
+    internal ActorId? Target => fights;
+
     public void Explain(Inspected of)
     {
         of.Add(About.Why, fights is ActorId foe ? $"{of.Name(foe)} came within 9 m" : $"they keep by {of.Name(leader)}");
@@ -148,6 +157,12 @@ internal sealed class Hunter(float sight, params Vector3[] haunts) : IMind, IExp
 
     // In metres: a blow from further off was a shot, and one runs until one is this close.
     private const float Afar = 5, Close = 1.5f;
+
+    /// <summary>Whether it is actively pursuing or fighting a target.</summary>
+    internal bool Fights => hunts is not null;
+
+    /// <summary>Whom it is currently pursuing or fighting, if anyone.</summary>
+    internal ActorId? Target => hunts;
 
     /// <summary>Whether it has been hurt since it last chose. Then it knows where that came from, also when it can't see who it was.</summary>
     internal bool IsHurt { get; private set; }

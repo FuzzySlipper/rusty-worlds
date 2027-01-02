@@ -74,19 +74,40 @@ internal sealed record Weapon(Box[] Parts, params Move[] Blows)
 
     /// <summary>Where both hands are in a blow.</summary>
     /// <param name="up">How high they reach.</param>
-    internal (Grip Right, Grip Left) Hands(in Blowing blow, float up)
+    /// <param name="fromReady">True when swinging out of a live <see cref="Move.Ready"/> combat guard so IK stays continuous instead of dropping to 0 at wind-up/recovery ends.</param>
+    internal (Grip Right, Grip Left) Hands(in Blowing blow, float up, bool fromReady = false)
     {
         (int part, float far) = blow.Now;
         bool bare = blow.Move == Move.Punches;
-        // A knife goes the way of a fist. A sword is drawn back further for a thrust than anybody gets with something so short.
-        Form form = bare || blow.Move == Move.Stabs ? Form.Fists : Form.Man;
+        // A knife goes the way of a fist; a sword draws back along the full Form.Man lunge so all combo hits share Form.Man.AtRest.
+        Form form = bare || ReferenceEquals(this, Knife) ? Form.Fists : Form.Man;
         Ring.Blow kind = blow.Move switch { Move.StrikesAbove => Ring.Blow.Above, Move.StrikesRight => Ring.Blow.FromRight, _ => Ring.Blow.Thrust };
         WeaponArm arm = part switch { 0 => Swing.Between(form.AtRest, form.Back(kind), Swing.Eased(far)), 1 => form.Struck(kind, far), _ => form.Runs(kind, far) };
-        float weight = part == 0 ? Swing.Eased(far / Takes) : part == 1 ? 1 : 1 - Swing.Eased((far - 1 + Leaves) / Leaves), size = up / MadeFor;
+        float weight = fromReady
+            ? 1f
+            : part == 0 ? Swing.Eased(far / Takes) : part == 1 ? 1f : 1f - Swing.Eased((far - 1f + Leaves) / Leaves);
+        float size = up / MadeFor;
         if (!bare) return (new(arm.Hand * size, arm.Blade, weight), default);
         // Both fists are up, with the thumbs on top, and the left one stays before the chest.
         Vector3 thumb = Vector3.Cross(Vector3.Cross(arm.Blade, Vector3.UnitY), arm.Blade);
         thumb = thumb.LengthSquared() < .01f ? -Vector3.UnitZ : Vector3.Normalize(thumb);
         return (new(arm.Hand * size, thumb, weight), new(new Vector3(-.2f, 1.25f, .34f) * size, Vector3.UnitY, weight));
+    }
+
+    /// <summary>Where both hands rest in a live combat guard (<see cref="Move.Ready"/>) between blows, with subtle per-fighter breathing sway.</summary>
+    internal (Grip Right, Grip Left) ReadyHands(float up, double now, ulong id)
+    {
+        bool bare = ReferenceEquals(this, Fists);
+        Form form = bare || ReferenceEquals(this, Knife) ? Form.Fists : Form.Man;
+        float size = up / MadeFor;
+        float phase = (float)(now * 2.4 + (id % 17) * 0.73);
+        Vector3 sway = new(MathF.Sin(phase * 0.7f) * 0.010f, MathF.Sin(phase) * 0.014f, MathF.Cos(phase * 0.5f) * 0.006f);
+        WeaponArm rest = form.AtRest;
+        if (!bare)
+            return (new((rest.Hand + sway) * size, rest.Blade, 1f), default);
+        Vector3 thumb = Vector3.Cross(Vector3.Cross(rest.Blade, Vector3.UnitY), rest.Blade);
+        thumb = thumb.LengthSquared() < .01f ? -Vector3.UnitZ : Vector3.Normalize(thumb);
+        Vector3 leftSway = new(-sway.X * 0.8f, sway.Y * 0.8f, -sway.Z * 0.5f);
+        return (new((rest.Hand + sway) * size, thumb, 1f), new((new Vector3(-.2f, 1.25f, .34f) + leftSway) * size, Vector3.UnitY, 1f));
     }
 }
