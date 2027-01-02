@@ -24,6 +24,7 @@ import { mountScrollbar, type Scrollbar } from './scrollbar.js';
 import { mountSelectList, type SelectListInputPort } from './select-list.js';
 import { createStepper, type Stepper } from './stepper.js';
 import { mountTooltips } from './tooltip.js';
+import { codeToEngineControl, mouseButtonToEngineControl } from './worlds-engine-options.js';
 
 export type GameMenuView = 'main' | 'save' | 'load' | 'settings' | 'controls';
 
@@ -46,8 +47,33 @@ export interface SettingOption {
   readonly restriction?: string;
 }
 
+export interface GameSettingItemMeta {
+  readonly group?: string;
+  readonly cost?: string;
+  readonly pending?: string;
+  readonly refused?: string;
+  readonly modified?: boolean;
+  readonly onReset?: () => void;
+}
+
+export interface KeybindSlot {
+  readonly slotIndex: number;
+  readonly label: string;
+  readonly control: string | null;
+  readonly isController?: boolean;
+}
+
+export interface KeybindClashPrompt {
+  readonly message: string;
+  readonly actions: readonly {
+    readonly label: string;
+    readonly kind?: 'primary' | 'danger' | 'secondary';
+    readonly onChoose: () => void;
+  }[];
+}
+
 export type GameSettingItem =
-  | {
+  | (GameSettingItemMeta & {
       readonly kind: 'range';
       readonly id: string;
       readonly label: string;
@@ -60,8 +86,46 @@ export type GameSettingItem =
       readonly disabled?: boolean;
       readonly restriction?: string;
       readonly onChange: (value: number, committed: boolean) => void;
-    }
-  | {
+    })
+  | (GameSettingItemMeta & {
+      readonly kind: 'toggle';
+      readonly id: string;
+      readonly label: string;
+      readonly description?: string;
+      readonly value: boolean;
+      readonly onLabel?: string;
+      readonly offLabel?: string;
+      readonly disabled?: boolean;
+      readonly restriction?: string;
+      readonly onChange: (value: boolean) => void;
+    })
+  | (GameSettingItemMeta & {
+      readonly kind: 'presets';
+      readonly id: string;
+      readonly label: string;
+      readonly description?: string;
+      readonly presets: readonly { readonly id: string; readonly label: string }[];
+      readonly activeId?: string;
+      readonly disabled?: boolean;
+      readonly restriction?: string;
+      readonly onSelect: (presetId: string) => void;
+    })
+  | (GameSettingItemMeta & {
+      readonly kind: 'keybind';
+      readonly id: string;
+      readonly label: string;
+      readonly description?: string;
+      readonly slots: readonly KeybindSlot[];
+      readonly fixed?: string | null;
+      readonly missing?: boolean;
+      readonly switched?: boolean | null;
+      readonly disabled?: boolean;
+      readonly restriction?: string;
+      readonly onBind: (slotIndex: number, control: string, isController: boolean) => void;
+      readonly onUnbind: (control: string) => void;
+      readonly onSwitch?: (switched: boolean) => void;
+    })
+  | (GameSettingItemMeta & {
       readonly kind: 'cycler';
       readonly id: string;
       readonly label: string;
@@ -71,8 +135,8 @@ export type GameSettingItem =
       readonly disabled?: boolean;
       readonly restriction?: string;
       readonly onChange: (value: string) => void;
-    }
-  | {
+    })
+  | (GameSettingItemMeta & {
       readonly kind: 'stepper';
       readonly id: string;
       readonly label: string;
@@ -83,8 +147,8 @@ export type GameSettingItem =
       readonly disabled?: boolean;
       readonly restriction?: string;
       readonly onChange: (value: number) => void;
-    }
-  | {
+    })
+  | (GameSettingItemMeta & {
       readonly kind: 'select';
       readonly id: string;
       readonly label: string;
@@ -95,8 +159,8 @@ export type GameSettingItem =
       readonly disabled?: boolean;
       readonly restriction?: string;
       readonly onChange: (value: string) => void;
-    }
-  | {
+    })
+  | (GameSettingItemMeta & {
       readonly kind: 'button';
       readonly id: string;
       readonly label: string;
@@ -105,19 +169,20 @@ export type GameSettingItem =
       readonly disabled?: boolean;
       readonly restriction?: string;
       readonly onPress: () => void;
-    }
-  | {
+    })
+  | (GameSettingItemMeta & {
       readonly kind: 'info';
       readonly id: string;
       readonly label: string;
       readonly value: string;
       readonly description?: string;
-    };
+    });
 
 export interface GameSettingsTab {
   readonly id: string;
   readonly label: string;
   readonly items: readonly GameSettingItem[];
+  readonly clash?: KeybindClashPrompt | null;
   readonly onReset?: () => void;
 }
 
@@ -141,6 +206,7 @@ export interface GameMenuState {
   readonly hasUnsaved?: boolean;
   readonly slots?: readonly SaveSlotEntry[];
   readonly settingsTabs?: readonly GameSettingsTab[];
+  readonly clash?: KeybindClashPrompt | null;
   readonly controlsGroups?: readonly ControlHelpGroup[];
   readonly keyHint?: string;
   readonly statusMessage?: string;
@@ -207,6 +273,7 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
   const activeSteppers: Stepper[] = [];
   const activeSliderCleanups: (() => void)[] = [];
   const sliderSteppers = new WeakMap<HTMLElement, (dir: -1 | 1) => void>();
+  let activeKeybindCancel: (() => void) | null = null;
 
   const el = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
@@ -287,6 +354,11 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
   });
 
   const disposeControls = (): void => {
+    if (activeKeybindCancel) {
+      const cancel = activeKeybindCancel;
+      activeKeybindCancel = null;
+      cancel();
+    }
     while (activeCyclers.length > 0) activeCyclers.pop()!.dispose();
     while (activeSteppers.length > 0) activeSteppers.pop()!.dispose();
     while (activeSliderCleanups.length > 0) activeSliderCleanups.pop()!();
@@ -532,18 +604,60 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
     const activeTab = tabs.find((t) => t.id === currentSettingsTab) ?? tabs[0];
     const list = el('div', 'worlds-game-menu__settings-list');
     if (activeTab) {
+      const activeClash = activeTab.clash ?? state.clash ?? null;
+      if (activeClash) {
+        const banner = el('div', 'worlds-keybind-clash', list);
+        banner.setAttribute('role', 'alert');
+        const msg = el('p', 'worlds-keybind-clash__message', banner);
+        msg.textContent = activeClash.message;
+        const acts = el('div', 'worlds-keybind-clash__actions', banner);
+        for (const action of activeClash.actions) {
+          const kindClass = action.kind === 'primary'
+            ? ' is-primary'
+            : action.kind === 'danger'
+              ? ' is-danger'
+              : '';
+          const btn = el('button', `worlds-game-menu__btn worlds-game-menu__btn-small${kindClass}`, acts);
+          btn.type = 'button';
+          btn.textContent = action.label;
+          btn.addEventListener('click', () => action.onChoose());
+        }
+      }
+
+      let lastGroup: string | undefined;
       for (const item of activeTab.items) {
+        if (item.group && item.group !== lastGroup) {
+          const headingEl = el('h3', 'worlds-game-menu__group-heading', list);
+          headingEl.textContent = item.group;
+          lastGroup = item.group;
+        }
         const disabled = item.kind !== 'info' && item.disabled === true;
         const row = el('div', disabled ? 'worlds-game-menu__setting-row is-disabled' : 'worlds-game-menu__setting-row', list);
         const tooltipText = (disabled && item.restriction) ? item.restriction : undefined;
         if (tooltipText) row.setAttribute('data-tooltip', tooltipText);
 
         const labelBox = el('div', 'worlds-game-menu__setting-label', row);
-        const nameEl = el('span', 'worlds-game-menu__setting-name', labelBox);
+        const nameRow = el('div', 'worlds-game-menu__setting-head', labelBox);
+        const nameEl = el('span', 'worlds-game-menu__setting-name', nameRow);
         nameEl.textContent = item.label;
+        if (item.cost || item.pending) {
+          const meta = el('span', 'worlds-setting-meta', nameRow);
+          if (item.cost) {
+            const costEl = el('span', 'worlds-setting-meta__badge is-cost', meta);
+            costEl.textContent = item.cost;
+          }
+          if (item.pending) {
+            const pendingEl = el('span', 'worlds-setting-meta__badge is-pending', meta);
+            pendingEl.textContent = item.pending;
+          }
+        }
         if (item.description) {
           const desc = el('span', 'worlds-game-menu__setting-desc', labelBox);
           desc.textContent = item.description;
+        }
+        if (item.refused) {
+          const refusedEl = el('span', 'worlds-setting-meta__refused is-refused', labelBox);
+          refusedEl.textContent = item.refused;
         }
         const controlBox = el('div', 'worlds-game-menu__setting-control', row);
 
@@ -689,6 +803,199 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
             view?.removeEventListener('blur', onBlur);
             sliderSteppers.delete(slider);
           });
+        } else if (item.kind === 'toggle') {
+          let checked = item.value === true;
+          const onText = item.onLabel ?? 'On';
+          const offText = item.offLabel ?? 'Off';
+          const btn = el(
+            'button',
+            `worlds-toggle${checked ? ' is-on' : ''}${disabled ? ' is-disabled' : ''}`,
+            controlBox,
+          );
+          btn.type = 'button';
+          btn.setAttribute('role', 'switch');
+          btn.setAttribute('aria-label', item.label);
+          btn.setAttribute('aria-checked', String(checked));
+          if (disabled) btn.setAttribute('aria-disabled', 'true');
+          if (tooltipText) btn.setAttribute('data-tooltip', tooltipText);
+
+          const track = el('span', 'worlds-toggle__track', btn);
+          track.setAttribute('aria-hidden', 'true');
+          el('span', 'worlds-toggle__thumb', track);
+          const textEl = el('span', 'worlds-toggle__label', btn);
+          textEl.textContent = checked ? onText : offText;
+
+          const flip = (): void => {
+            if (disabled) return;
+            checked = !checked;
+            btn.setAttribute('aria-checked', String(checked));
+            btn.classList.toggle('is-on', checked);
+            textEl.textContent = checked ? onText : offText;
+            item.onChange(checked);
+          };
+
+          btn.addEventListener('click', flip);
+          btn.addEventListener('keydown', (event: KeyboardEvent) => {
+            if (disabled || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+            if (event.key === ' ' || event.code === 'Space' || event.key === 'Enter' || event.code === 'Enter') {
+              event.preventDefault();
+              event.stopPropagation();
+              flip();
+            }
+          });
+        } else if (item.kind === 'presets') {
+          const bar = el('div', 'worlds-presets', controlBox);
+          bar.setAttribute('role', 'group');
+          bar.setAttribute('aria-label', item.label);
+          for (const preset of item.presets) {
+            const isActive = item.activeId === preset.id;
+            const btn = el(
+              'button',
+              `worlds-presets__btn${isActive ? ' is-active' : ''}${disabled ? ' is-disabled' : ''}`,
+              bar,
+            );
+            btn.type = 'button';
+            btn.textContent = preset.label;
+            btn.setAttribute('aria-pressed', String(isActive));
+            if (disabled) btn.setAttribute('aria-disabled', 'true');
+            if (tooltipText) btn.setAttribute('data-tooltip', tooltipText);
+            btn.addEventListener('click', () => {
+              if (!disabled) item.onSelect(preset.id);
+            });
+          }
+        } else if (item.kind === 'keybind') {
+          const wrap = el('div', 'worlds-keybind', controlBox);
+          const isFixed = Boolean(item.fixed);
+          const slotDisabled = disabled || isFixed;
+          const fixedTip = item.fixed ?? tooltipText;
+
+          if (item.switched !== undefined && item.switched !== null && item.onSwitch) {
+            const mannerBtn = el('button', 'worlds-keybind__manner', wrap);
+            mannerBtn.type = 'button';
+            mannerBtn.textContent = item.switched ? 'Switch' : 'Hold';
+            mannerBtn.setAttribute(
+              'aria-label',
+              `${item.label}: ${item.switched ? 'pressed for on and off' : 'held down'}`,
+            );
+            if (disabled) mannerBtn.setAttribute('aria-disabled', 'true');
+            mannerBtn.addEventListener('click', () => {
+              if (!disabled) item.onSwitch?.(!item.switched);
+            });
+          }
+
+          for (const slot of item.slots) {
+            const isController = slot.isController === true;
+            const isEmpty = slot.control === null;
+            const isMissing = item.missing === true && !isController && slot.slotIndex === 0 && isEmpty;
+            const idleText = isEmpty ? (isMissing ? 'Unbound' : '—') : slot.label;
+            const btn = el(
+              'button',
+              `worlds-keybind__slot${isEmpty ? ' is-empty' : ''}${isMissing ? ' is-missing' : ''}${slotDisabled ? ' is-disabled' : ''}`,
+              wrap,
+            );
+            btn.type = 'button';
+            btn.textContent = idleText;
+            btn.setAttribute('data-slot-index', String(slot.slotIndex));
+            btn.setAttribute('data-device', isController ? 'controller' : 'keyboard');
+            btn.setAttribute('aria-label', `${item.label}, ${isController ? 'controller' : `slot ${slot.slotIndex + 1}`}: ${isEmpty ? 'none' : slot.label}`);
+            if (slotDisabled) btn.setAttribute('aria-disabled', 'true');
+            if (fixedTip) btn.setAttribute('data-tooltip', fixedTip);
+
+            const startListening = (): void => {
+              if (slotDisabled) return;
+              if (activeKeybindCancel) {
+                const prev = activeKeybindCancel;
+                activeKeybindCancel = null;
+                prev();
+              }
+
+              btn.classList.add('is-listening');
+              btn.textContent = isController ? 'Press a button…' : 'Press a key…';
+
+              let unsubController: (() => void) | undefined;
+
+              const cleanup = (): void => {
+                if (activeKeybindCancel === cleanup) activeKeybindCancel = null;
+                doc.removeEventListener('keydown', onCaptureKey, true);
+                doc.removeEventListener('pointerdown', onCapturePointer, true);
+                doc.removeEventListener('wheel', onCaptureWheel, true);
+                unsubController?.();
+                unsubController = undefined;
+                btn.classList.remove('is-listening');
+                btn.textContent = idleText;
+              };
+
+              const onCaptureKey = (event: KeyboardEvent): void => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (event.repeat) return;
+                const code = event.code || '';
+                const key = event.key || '';
+                if (code === 'Escape' || key === 'Escape') {
+                  cleanup();
+                  return;
+                }
+                if (code === 'Delete' || code === 'Backspace' || key === 'Delete' || key === 'Backspace') {
+                  cleanup();
+                  if (slot.control !== null) item.onUnbind(slot.control);
+                  return;
+                }
+                if (isController) return;
+                const control = codeToEngineControl(code || key);
+                cleanup();
+                if (control) item.onBind(slot.slotIndex, control, false);
+              };
+
+              const onCapturePointer = (event: PointerEvent): void => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (isController) {
+                  cleanup();
+                  return;
+                }
+                const control = mouseButtonToEngineControl(event.button);
+                cleanup();
+                if (control) item.onBind(slot.slotIndex, control, false);
+              };
+
+              const onCaptureWheel = (event: WheelEvent): void => {
+                if (isController || event.deltaY === 0) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const control = event.deltaY < 0 ? 'wheel-up' : 'wheel-down';
+                cleanup();
+                item.onBind(slot.slotIndex, control, false);
+              };
+
+              if (isController && options.input) {
+                unsubController = options.input.subscribe((observation) => {
+                  const fact = observation.fact;
+                  if (fact.kind !== 'controller-button' || fact.edge !== 'pressed') return;
+                  cleanup();
+                  if (fact.button && fact.button !== 'button-9') {
+                    item.onBind(slot.slotIndex, fact.button, true);
+                  }
+                });
+              }
+
+              doc.addEventListener('keydown', onCaptureKey, true);
+              doc.addEventListener('pointerdown', onCapturePointer, true);
+              doc.addEventListener('wheel', onCaptureWheel, true);
+              activeKeybindCancel = cleanup;
+            };
+
+            btn.addEventListener('click', () => startListening());
+            btn.addEventListener('keydown', (event: KeyboardEvent) => {
+              if (slotDisabled || activeKeybindCancel !== null) return;
+              if (event.code === 'Delete' || event.code === 'Backspace' || event.key === 'Delete' || event.key === 'Backspace') {
+                if (slot.control !== null) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  item.onUnbind(slot.control);
+                }
+              }
+            });
+          }
         } else if (item.kind === 'cycler') {
           const cycler = createCycler(item.label, item.options, item.value, (id) => {
             if (!disabled) item.onChange(id);
@@ -749,6 +1056,15 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
         } else {
           const val = el('span', 'worlds-game-menu__range-value', controlBox);
           val.textContent = item.value;
+        }
+
+        if (item.modified && item.onReset) {
+          const resetRowBtn = el('button', 'worlds-game-menu__reset-btn', controlBox);
+          resetRowBtn.type = 'button';
+          resetRowBtn.textContent = 'Reset';
+          resetRowBtn.setAttribute('aria-label', `Reset ${item.label}`);
+          resetRowBtn.setAttribute('data-tooltip', `Reset ${item.label} to default`);
+          resetRowBtn.addEventListener('click', () => item.onReset?.());
         }
       }
       if (activeTab.onReset) {
@@ -878,6 +1194,12 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
 
   const back = (): boolean => {
     if (!isOpen) return false;
+    if (activeKeybindCancel !== null) {
+      const cancel = activeKeybindCancel;
+      activeKeybindCancel = null;
+      cancel();
+      return true;
+    }
     if (selectList.isOpen()) {
       selectList.close();
       return true;
@@ -916,7 +1238,7 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (!isOpen || event.defaultPrevented) return;
+    if (!isOpen || event.defaultPrevented || activeKeybindCancel !== null) return;
     const target = event.target as HTMLElement | null;
     if (target && (target.tagName === 'TEXTAREA' || (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'text'))) {
       return;
