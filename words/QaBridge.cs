@@ -7,6 +7,7 @@ using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Street;
 using Crossroads.Wagon;
+using Crossroads.Yard;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
@@ -227,8 +228,15 @@ internal static class QaBridge
                     string? requestId = root.TryGetProperty("requestId", out JsonElement reqEl) && reqEl.ValueKind == JsonValueKind.String
                         ? reqEl.GetString()
                         : null;
+                    bool acknowledge = root.TryGetProperty("acknowledge", out JsonElement ackEl) && ackEl.ValueKind == JsonValueKind.True;
 
-                    QaStepResult result = host.Call(_ => runner.Run(command, () => stage.Step(StepSeconds), requestId));
+                    QaStepResult result = host.Call(_ =>
+                    {
+                        QaStepResult stepResult = runner.Run(command, () => stage.Step(StepSeconds), requestId);
+                        if (acknowledge && stepResult.Action.Observation.LastEventNumber > 0)
+                            runner.Agent.Acknowledge(stepResult.Action.Observation.LastEventNumber);
+                        return stepResult;
+                    });
 
                     // Channel 2 persistence happens silently on the host — NEVER emitted on Channel 1 stdout.
                     if (trajectoryPath is not null)
@@ -404,6 +412,16 @@ internal static class QaBridge
                     ["wagon-live-heading"] = liveSpot is Spot spot ? WagonSightings.HeadingName(spot.Yaw) : "unknown",
                 },
             };
+        }
+
+        if (stage.Scene is YardScene yardScene)
+        {
+            List<QaActorTruth> actors = [new QaActorTruth("player", stage.Name, stage.Player.Feet)];
+            foreach (YardFighter fighter in yardScene.Fight.Fighters)
+            {
+                actors.Add(new QaActorTruth(fighter.Name, stage.Name, fighter.Feet, Awake: fighter.Health > 0));
+            }
+            return new QaTruth(stage.Played) { Actors = actors };
         }
 
         string place = string.IsNullOrWhiteSpace(stage.Scene.PlayersPlace) ? stage.Name : stage.Scene.PlayersPlace;

@@ -706,7 +706,7 @@ Options: `--seed S`, `--out DIR`, `--max-actions N` (default `40`, `0` = unlimit
 - `{"op":"peek"}` -> `{"ok":true,"op":"peek","observation":{...}}`
 - `{"op":"observeSince","afterEventNumber":3}` -> `{"ok":true,"op":"observeSince","observation":{...}}`
 - `{"op":"acknowledge","eventNumber":3}` -> `{"ok":true,"op":"acknowledge","lastEventNumber":3,"unreadEventCount":0}`
-- `{"op":"act","command":"go stall","requestId":"r1"}` -> `{"ok":true,"op":"act","request":{...},"observation":{...},"duplicate":false}`
+- `{"op":"act","command":"go stall","requestId":"r1","acknowledge":true}` -> `{"ok":true,"op":"act","request":{...},"observation":{...},"duplicate":false}` (`acknowledge` defaults to `false`; set `true` to advance the unread cursor atomically)
 - `{"op":"status","requestId":"r1"}` -> `{"ok":true,"op":"status","request":{...}}`
 - `{"op":"close"}` (or EOF) -> `{"ok":true,"op":"close","steps":4,"played":5.2}`
 
@@ -715,6 +715,19 @@ Options: `--seed S`, `--out DIR`, `--max-actions N` (default `40`, `0` = unlimit
 - `violations.jsonl` — per-step `QaViolation` records from `QaOracles.Standard(...)` flushed immediately
 - `repro.json` and `repro.txt` — deterministic `QaRepro` snapshot and Worlds script (updated on violation and on close)
 - `meta.json` — run metadata, step count, elapsed play time, and violation count
+
+### Autonomous blind QA runner (`scripts/qa/worlds-pi-agent.ts`)
+
+Drive `scripts/play.sh qa` automatically with a local or remote LLM via `pi --mode rpc` (strictly Channel 1 tools, no `bash`, stale-observation pruning, thinking-spiral cutoffs, and instant handoff compaction):
+
+```bash
+node scripts/qa/worlds-pi-agent.ts \
+  --scene street \
+  --model lemonade-23/Muse-Glimmer-1.5-30B-Q8_0 \
+  --seed qa-street-1 \
+  --out /tmp/qa-street-1 \
+  --timeout 900
+```
 
 ### Running the tests locally
 

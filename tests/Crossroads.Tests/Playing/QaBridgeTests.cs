@@ -173,4 +173,32 @@ public sealed class QaBridgeTests
             if (Directory.Exists(outDir)) Directory.Delete(outDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void Qa_bridge_act_acknowledge_advances_cursor_and_handles_yard_scene()
+    {
+        string input = string.Join('\n',
+        [
+            """{"op":"observe"}""",
+            """{"op":"act","command":"wait 0.5","requestId":"y1","acknowledge":true}""",
+            """{"op":"act","command":"wait 0.5","requestId":"y2","acknowledge":true}""",
+            """{"op":"peek"}""",
+            """{"op":"close"}""",
+        ]) + "\n";
+
+        using StringReader reader = new(input);
+        using StringWriter stdout = new();
+        using StringWriter stderr = new();
+
+        int exitCode = QaBridge.Run(new QaBridgeOptions(Scene: "yard", Seed: "yard-ack-1"), reader, stdout, stderr);
+        Assert.Equal(0, exitCode);
+
+        string[] lines = stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(5, lines.Length);
+
+        using JsonDocument peekDoc = JsonDocument.Parse(lines[3]);
+        Observation peek = Observation.FromJson(peekDoc.RootElement.GetProperty("observation").GetRawText());
+        Assert.Equal("yard", peek.Scene);
+        Assert.Empty(peek.Changes);
+    }
 }
