@@ -237,3 +237,140 @@ test('custom skinnable range slider handles pointer drag, keyboard keys, control
 
   menu.dispose();
 });
+
+test('settings tab supports group headings, metadata badges, toggle switches, presets bar, per-row reset, and interactive keybinds', () => {
+  const { document, body: root } = createDom();
+  const controller = createControllerPort();
+  const events = [];
+  const menu = mountGameMenu(root, {
+    input: controller,
+    initialState: {
+      settingsTabs: [
+        {
+          id: 'graphics',
+          label: 'Graphics',
+          items: [
+            {
+              kind: 'presets',
+              id: 'quality',
+              label: 'Quality Preset',
+              group: 'Quality',
+              presets: [
+                { id: 'low', label: 'Low' },
+                { id: 'high', label: 'High' },
+              ],
+              activeId: 'high',
+              onSelect: (id) => events.push(`preset:${id}`),
+            },
+            {
+              kind: 'toggle',
+              id: 'vsync',
+              label: 'V-Sync',
+              group: 'Display',
+              value: false,
+              cost: 'Low GPU',
+              pending: 'Restart required',
+              refused: 'Driver forced off',
+              modified: true,
+              onChange: (v) => events.push(`vsync:${v}`),
+              onReset: () => events.push('reset:vsync'),
+            },
+          ],
+        },
+        {
+          id: 'controls',
+          label: 'Controls',
+          items: [
+            {
+              kind: 'keybind',
+              id: 'sprint',
+              label: 'Sprint',
+              group: 'Movement',
+              slots: [
+                { slotIndex: 0, label: 'Left Shift', control: 'shift-left', isController: false },
+                { slotIndex: 1, label: '—', control: null, isController: false },
+                { slotIndex: 0, label: 'L3', control: 'button-10', isController: true },
+              ],
+              switched: false,
+              modified: true,
+              onBind: (slot, ctrl, isCtrl) => events.push(`bind:${slot}:${ctrl}:${isCtrl}`),
+              onUnbind: (ctrl) => events.push(`unbind:${ctrl}`),
+              onSwitch: (sw) => events.push(`switch:${sw}`),
+              onReset: () => events.push('reset:sprint'),
+            },
+          ],
+        },
+      ],
+    },
+  });
+
+  menu.open('settings', 'graphics');
+  const headings = findAll(menu.element, (n) => n.classList.contains('worlds-game-menu__group-heading'));
+  assert.deepEqual(headings.map((h) => h.textContent), ['Quality', 'Display']);
+
+  // Presets bar
+  const presetBtns = findAll(menu.element, (n) => n.classList.contains('worlds-presets__btn'));
+  assert.equal(presetBtns.length, 2);
+  assert.equal(presetBtns[1].getAttribute('aria-pressed'), 'true');
+  document._dispatch(presetBtns[0], makeEvent('click', { bubbles: true }));
+  assert.deepEqual(events.splice(0), ['preset:low']);
+
+  // Metadata badges & refused notice
+  assert.equal(findAll(menu.element, (n) => n.classList.contains('is-cost'))[0].textContent, 'Low GPU');
+  assert.equal(findAll(menu.element, (n) => n.classList.contains('is-pending'))[0].textContent, 'Restart required');
+  assert.equal(findAll(menu.element, (n) => n.classList.contains('is-refused'))[0].textContent, 'Driver forced off');
+
+  // Toggle switch click + Space key + per-row Reset
+  const toggleBtn = findAll(menu.element, (n) => n.getAttribute?.('role') === 'switch')[0];
+  assert.equal(toggleBtn.getAttribute('aria-checked'), 'false');
+  document._dispatch(toggleBtn, makeEvent('click', { bubbles: true }));
+  assert.equal(toggleBtn.getAttribute('aria-checked'), 'true');
+  document._dispatch(toggleBtn, makeEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
+  assert.equal(toggleBtn.getAttribute('aria-checked'), 'false');
+  const rowReset = findAll(menu.element, (n) => n.classList.contains('worlds-game-menu__reset-btn'))[0];
+  document._dispatch(rowReset, makeEvent('click', { bubbles: true }));
+  assert.deepEqual(events.splice(0), ['vsync:true', 'vsync:false', 'reset:vsync']);
+
+  // Keybind slots: keyboard capture, Escape cancel, Delete unbind, mouse capture, controller capture, Hold/Switch
+  menu.open('settings', 'controls');
+  const slots = findAll(menu.element, (n) => n.classList.contains('worlds-keybind__slot'));
+  assert.equal(slots.length, 3);
+
+  // Start listening and press Escape -> cancels without leaving menu!
+  document._dispatch(slots[0], makeEvent('click', { bubbles: true }));
+  assert.equal(slots[0].classList.contains('is-listening'), true);
+  assert.equal(slots[0].textContent, 'Press a key…');
+  document._dispatch(slots[0], makeEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+  assert.equal(slots[0].classList.contains('is-listening'), false);
+  assert.equal(menu.view(), 'settings');
+  assert.deepEqual(events, []);
+
+  // Rebind via keyboard key
+  document._dispatch(slots[0], makeEvent('click', { bubbles: true }));
+  document._dispatch(slots[0], makeEvent('keydown', { key: 'w', code: 'KeyW', bubbles: true }));
+  assert.deepEqual(events.splice(0), ['bind:0:key-w:false']);
+
+  // Rebind second slot via mouse button
+  document._dispatch(slots[1], makeEvent('click', { bubbles: true }));
+  document._dispatch(document.body, makeEvent('pointerdown', { button: 2, bubbles: true }));
+  assert.deepEqual(events.splice(0), ['bind:1:mouse-secondary:false']);
+
+  // Unbind via Delete while listening
+  document._dispatch(slots[0], makeEvent('click', { bubbles: true }));
+  document._dispatch(slots[0], makeEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true }));
+  assert.deepEqual(events.splice(0), ['unbind:shift-left']);
+
+  // Controller slot capture
+  document._dispatch(slots[2], makeEvent('click', { bubbles: true }));
+  assert.equal(slots[2].textContent, 'Press a button…');
+  controller.press('button-4');
+  assert.deepEqual(events.splice(0), ['bind:0:button-4:true']);
+
+  // Hold/Switch toggle
+  const mannerBtn = findAll(menu.element, (n) => n.classList.contains('worlds-keybind__manner'))[0];
+  assert.equal(mannerBtn.textContent, 'Hold');
+  document._dispatch(mannerBtn, makeEvent('click', { bubbles: true }));
+  assert.deepEqual(events.splice(0), ['switch:true']);
+
+  menu.dispose();
+});

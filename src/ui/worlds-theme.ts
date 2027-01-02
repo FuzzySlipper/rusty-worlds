@@ -149,6 +149,14 @@ export const WORLDS_THEME_TOKENS: WorldsTokenMap = Object.freeze({
   // Portrait & ornamental divider hooks
   '--worlds-portrait-size': '64px',
   '--worlds-ornament-divider-height': '10px',
+
+  // Vitals HUD semantic gauge tones
+  '--worlds-vital-health': '#c94a4a',
+  '--worlds-vital-stamina': '#4ea86d',
+  '--worlds-vital-sustenance': '#d49a42',
+  '--worlds-vital-warmth': '#4a8bc9',
+  '--worlds-vital-air': '#62b6d9',
+  '--worlds-vital-mana': '#7a6ad4',
 });
 
 /**
@@ -571,6 +579,20 @@ ${tokenBlock(WORLDS_THEME_TOKENS)}
   flex-direction: column;
   gap: 8px;
 }
+.worlds-game-menu__group-heading {
+  margin: 10px 0 2px;
+  padding-bottom: 4px;
+  font-family: var(--worlds-font-display);
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--worlds-accent);
+  border-bottom: 1px solid var(--worlds-border-subtle);
+}
+.worlds-game-menu__group-heading:first-child {
+  margin-top: 0;
+}
 .worlds-game-menu__setting-row {
   display: grid;
   grid-template-columns: minmax(11rem, 1fr) auto;
@@ -587,7 +609,13 @@ ${tokenBlock(WORLDS_THEME_TOKENS)}
 .worlds-game-menu__setting-label {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+}
+.worlds-game-menu__setting-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .worlds-game-menu__setting-name {
   font-weight: 600;
@@ -596,6 +624,240 @@ ${tokenBlock(WORLDS_THEME_TOKENS)}
 .worlds-game-menu__setting-desc {
   font-size: var(--worlds-font-size-xs);
   color: var(--worlds-ink-muted);
+}
+.worlds-setting-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.worlds-setting-meta__badge {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 600;
+  line-height: 1.3;
+  border-radius: var(--worlds-radius-pill);
+  border: 1px solid var(--worlds-border);
+  background: var(--worlds-bg-slot);
+  color: var(--worlds-ink-muted);
+}
+.worlds-setting-meta__badge.is-cost {
+  color: var(--worlds-info);
+  background: var(--worlds-info-soft);
+  border-color: var(--worlds-info);
+}
+.worlds-setting-meta__badge.is-pending {
+  color: var(--worlds-warning);
+  background: var(--worlds-warning-soft);
+  border-color: var(--worlds-warning);
+}
+.worlds-setting-meta__refused,
+.worlds-setting-meta__refused.is-refused {
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 600;
+  color: var(--worlds-danger);
+}
+.worlds-game-menu__reset-btn {
+  padding: 3px 8px;
+  font: inherit;
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 600;
+  color: var(--worlds-ink-muted);
+  background: var(--worlds-bg-slot-empty);
+  border: 1px solid var(--worlds-border-subtle);
+  border-radius: var(--worlds-radius-sm);
+  transition: color var(--worlds-motion-fast) var(--worlds-motion-ease),
+              border-color var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-game-menu__reset-btn:hover,
+.worlds-game-menu__reset-btn:focus {
+  color: var(--worlds-ink-strong);
+  border-color: var(--worlds-border-accent);
+}
+/* Accessible Toggle Switch (worlds-game-menu.ts) */
+.worlds-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  font: inherit;
+  font-size: var(--worlds-font-size-sm);
+  font-weight: 600;
+  color: var(--worlds-ink-muted);
+  background: var(--worlds-bg-slot-empty);
+  border: var(--worlds-border-width) solid var(--worlds-border);
+  border-radius: var(--worlds-radius-pill);
+  transition: background-color var(--worlds-motion-fast) var(--worlds-motion-ease),
+              border-color var(--worlds-motion-fast) var(--worlds-motion-ease),
+              color var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-toggle:hover:not(.is-disabled),
+.worlds-toggle:focus:not(.is-disabled) {
+  border-color: var(--worlds-border-accent);
+  color: var(--worlds-ink);
+}
+.worlds-toggle.is-on,
+.worlds-toggle[aria-checked="true"] {
+  background: var(--worlds-accent-soft);
+  border-color: var(--worlds-accent);
+  color: var(--worlds-ink-strong);
+}
+.worlds-toggle.is-disabled {
+  opacity: .52;
+}
+.worlds-toggle__track {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 18px;
+  border-radius: var(--worlds-radius-pill);
+  background: var(--worlds-bg-recessed);
+  border: 1px solid var(--worlds-border-strong);
+  box-sizing: border-box;
+  transition: background-color var(--worlds-motion-fast) var(--worlds-motion-ease),
+              border-color var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-toggle.is-on .worlds-toggle__track,
+.worlds-toggle[aria-checked="true"] .worlds-toggle__track {
+  background: var(--worlds-accent);
+  border-color: var(--worlds-accent-bright);
+}
+.worlds-toggle__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--worlds-ink-muted);
+  transition: transform var(--worlds-motion-fast) var(--worlds-motion-ease),
+              background-color var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-toggle.is-on .worlds-toggle__thumb,
+.worlds-toggle[aria-checked="true"] .worlds-toggle__thumb {
+  transform: translateX(16px);
+  background: var(--worlds-bg-recessed);
+}
+.worlds-toggle__label {
+  min-width: 2.2em;
+  text-align: left;
+}
+/* Horizontal Quality Presets Bar (worlds-game-menu.ts) */
+.worlds-presets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.worlds-presets__btn {
+  padding: 5px 12px;
+  font: inherit;
+  font-size: var(--worlds-font-size-sm);
+  font-weight: 600;
+  color: var(--worlds-ink-muted);
+  background: var(--worlds-bg-slot);
+  border: var(--worlds-border-width) solid var(--worlds-border);
+  border-radius: var(--worlds-radius-sm);
+  transition: background-color var(--worlds-motion-fast) var(--worlds-motion-ease),
+              border-color var(--worlds-motion-fast) var(--worlds-motion-ease),
+              color var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-presets__btn:hover:not(.is-disabled),
+.worlds-presets__btn:focus:not(.is-disabled) {
+  color: var(--worlds-ink-strong);
+  border-color: var(--worlds-border-accent);
+  background: var(--worlds-bg-elevated);
+}
+.worlds-presets__btn.is-active,
+.worlds-presets__btn[aria-pressed="true"] {
+  color: var(--worlds-ink-strong);
+  background: var(--worlds-accent-soft);
+  border-color: var(--worlds-accent);
+  box-shadow: var(--worlds-shadow-glow);
+}
+.worlds-presets__btn.is-disabled {
+  opacity: .52;
+}
+/* Interactive Keybind Row & Clash Banner (worlds-game-menu.ts) */
+.worlds-keybind {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.worlds-keybind__slot {
+  min-width: 6.2rem;
+  padding: 5px 10px;
+  font-family: var(--worlds-font-mono);
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 600;
+  text-align: center;
+  color: var(--worlds-accent-bright);
+  background: var(--worlds-bg-slot);
+  border: var(--worlds-border-width) solid var(--worlds-border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--worlds-radius-sm);
+  transition: background-color var(--worlds-motion-fast) var(--worlds-motion-ease),
+              border-color var(--worlds-motion-fast) var(--worlds-motion-ease),
+              color var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-keybind__slot:hover:not(.is-disabled),
+.worlds-keybind__slot:focus:not(.is-disabled) {
+  border-color: var(--worlds-border-accent);
+  background: var(--worlds-bg-elevated);
+}
+.worlds-keybind__slot.is-empty {
+  color: var(--worlds-ink-muted);
+  border-color: var(--worlds-border-subtle);
+  background: var(--worlds-bg-slot-empty);
+}
+.worlds-keybind__slot.is-missing {
+  color: var(--worlds-warning);
+  border-color: var(--worlds-warning);
+  background: var(--worlds-warning-soft);
+}
+.worlds-keybind__slot.is-listening {
+  color: var(--worlds-ink-strong);
+  background: var(--worlds-accent-soft);
+  border-color: var(--worlds-accent-bright);
+  box-shadow: var(--worlds-shadow-glow);
+}
+.worlds-keybind__slot.is-disabled {
+  opacity: .52;
+}
+.worlds-keybind__manner {
+  padding: 4px 8px;
+  font: inherit;
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 600;
+  color: var(--worlds-ink);
+  background: var(--worlds-bg-slot-empty);
+  border: 1px solid var(--worlds-border);
+  border-radius: var(--worlds-radius-sm);
+}
+.worlds-keybind__manner:hover,
+.worlds-keybind__manner:focus {
+  border-color: var(--worlds-border-accent);
+}
+.worlds-keybind-clash {
+  display: flex;
+  flex-direction: column;
+  gap: var(--worlds-space-2);
+  padding: 10px 14px;
+  background: var(--worlds-warning-soft);
+  border: var(--worlds-border-width) solid var(--worlds-warning);
+  border-radius: var(--worlds-radius-md);
+}
+.worlds-keybind-clash__message {
+  margin: 0;
+  font-size: var(--worlds-font-size-sm);
+  font-weight: 600;
+  color: var(--worlds-ink-strong);
+}
+.worlds-keybind-clash__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .worlds-game-menu__setting-control {
   display: flex;
@@ -1377,6 +1639,222 @@ ${tokenBlock(WORLDS_THEME_TOKENS)}
   border-right: 7px solid transparent;
   border-bottom: 11px solid var(--worlds-accent-bright);
   filter: drop-shadow(0 0 4px rgb(0 0 0 / .7));
+}
+
+/* Gameplay Vitals HUD (worlds-vitals.ts) */
+@keyframes worlds-vital-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: .62;
+  }
+}
+.worlds-vitals[hidden],
+.worlds-vitals [hidden] {
+  display: none !important;
+}
+.worlds-vitals {
+  position: fixed;
+  z-index: var(--worlds-z-hud);
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--worlds-font-body);
+  font-size: var(--worlds-font-size-sm);
+  line-height: 1.3;
+  color: var(--worlds-ink);
+}
+.worlds-vitals.is-bottom-left {
+  left: var(--worlds-space-4);
+  bottom: var(--worlds-space-4);
+}
+.worlds-vitals.is-top-left {
+  left: var(--worlds-space-4);
+  top: var(--worlds-space-4);
+}
+.worlds-vitals.is-bottom-center {
+  left: 50%;
+  bottom: var(--worlds-space-4);
+  transform: translateX(-50%);
+}
+.worlds-vitals__frame {
+  display: flex;
+  align-items: center;
+  gap: var(--worlds-space-3);
+  padding: var(--worlds-space-2) var(--worlds-space-3);
+  background: var(--worlds-bg-panel);
+  border: var(--worlds-border-width) solid var(--worlds-border-accent);
+  border-radius: var(--worlds-radius-md);
+  box-shadow: var(--worlds-shadow-md);
+}
+.worlds-vitals.is-compact .worlds-vitals__frame {
+  padding: 6px 10px;
+  gap: var(--worlds-space-2);
+}
+.worlds-vitals__portrait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+.worlds-vitals__portrait-img {
+  width: 44px;
+  height: 44px;
+  display: block;
+  object-fit: cover;
+  border-radius: var(--worlds-radius-sm);
+  border: var(--worlds-border-width) solid var(--worlds-border-accent);
+  background: var(--worlds-bg-recessed);
+}
+.worlds-vitals.is-compact .worlds-vitals__portrait-img {
+  width: 34px;
+  height: 34px;
+}
+.worlds-vitals__caption {
+  font-family: var(--worlds-font-display);
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-accent-bright);
+  text-shadow: var(--worlds-text-shadow);
+}
+.worlds-vitals__content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 12.5rem;
+}
+.worlds-vitals.is-compact .worlds-vitals__content {
+  min-width: 10rem;
+  gap: 4px;
+}
+.worlds-vitals__gauges {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.worlds-vitals.is-compact .worlds-vitals__gauges {
+  gap: 4px;
+}
+.worlds-vitals__gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.worlds-vitals__gauge-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.worlds-vitals__label {
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 600;
+  color: var(--worlds-ink);
+  text-shadow: var(--worlds-text-shadow);
+}
+.worlds-vitals__value {
+  font-family: var(--worlds-font-mono);
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 600;
+  color: var(--worlds-ink-muted);
+  text-shadow: var(--worlds-text-shadow);
+}
+.worlds-vitals__track {
+  position: relative;
+  height: 9px;
+  border-radius: var(--worlds-radius-pill);
+  background: var(--worlds-bg-recessed);
+  border: 1px solid var(--worlds-border);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.worlds-vitals.is-compact .worlds-vitals__track {
+  height: 7px;
+}
+.worlds-vitals__fill {
+  height: 100%;
+  border-radius: var(--worlds-radius-pill);
+  background: var(--worlds-accent);
+  transition: width var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-vitals__gauge[data-tone="health"] .worlds-vitals__fill {
+  background: var(--worlds-vital-health, var(--worlds-danger));
+}
+.worlds-vitals__gauge[data-tone="stamina"] .worlds-vitals__fill {
+  background: var(--worlds-vital-stamina, var(--worlds-success));
+}
+.worlds-vitals__gauge[data-tone="sustenance"] .worlds-vitals__fill {
+  background: var(--worlds-vital-sustenance, var(--worlds-warning));
+}
+.worlds-vitals__gauge[data-tone="warmth"] .worlds-vitals__fill {
+  background: var(--worlds-vital-warmth, var(--worlds-info));
+}
+.worlds-vitals__gauge[data-tone="air"] .worlds-vitals__fill {
+  background: var(--worlds-vital-air, var(--worlds-info));
+}
+.worlds-vitals__gauge[data-tone="mana"] .worlds-vitals__fill {
+  background: var(--worlds-vital-mana, var(--worlds-accent));
+}
+.worlds-vitals__gauge.is-draining .worlds-vitals__track {
+  border-color: var(--worlds-accent-bright);
+}
+.worlds-vitals__gauge.is-low .worlds-vitals__track,
+.worlds-vitals__gauge.is-exhausted .worlds-vitals__track {
+  border-color: var(--worlds-danger);
+}
+.worlds-vitals__gauge.is-low .worlds-vitals__fill,
+.worlds-vitals__gauge.is-exhausted .worlds-vitals__fill {
+  animation: worlds-vital-pulse calc(1100ms * var(--worlds-motion-scale)) ease-in-out infinite;
+}
+.worlds-vitals__gauge.is-exhausted .worlds-vitals__fill {
+  filter: saturate(0.45) brightness(0.85);
+}
+[data-worlds-motion="reduced"] .worlds-vitals__gauge.is-low .worlds-vitals__fill,
+[data-worlds-motion="reduced"] .worlds-vitals__gauge.is-exhausted .worlds-vitals__fill {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-worlds-motion="normal"]) .worlds-vitals__gauge.is-low .worlds-vitals__fill,
+  :root:not([data-worlds-motion="normal"]) .worlds-vitals__gauge.is-exhausted .worlds-vitals__fill {
+    animation: none;
+  }
+}
+.worlds-vitals__effects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.worlds-vitals__effect {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 600;
+  border-radius: var(--worlds-radius-pill);
+  border: 1px solid var(--worlds-border);
+  background: var(--worlds-bg-slot);
+  color: var(--worlds-ink);
+}
+.worlds-vitals__effect.is-buff {
+  border-color: var(--worlds-success);
+  background: var(--worlds-success-soft);
+  color: var(--worlds-ink-strong);
+}
+.worlds-vitals__effect.is-ailment {
+  border-color: var(--worlds-danger);
+  background: var(--worlds-danger-soft);
+  color: var(--worlds-ink-strong);
+}
+.worlds-vitals__effect.is-need {
+  border-color: var(--worlds-warning);
+  background: var(--worlds-warning-soft);
+  color: var(--worlds-ink-strong);
+}
+.worlds-vitals__effect-badge {
+  font-family: var(--worlds-font-mono);
+  font-size: var(--worlds-font-size-xs);
+  opacity: .88;
 }
 `;
 
