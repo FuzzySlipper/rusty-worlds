@@ -33,15 +33,23 @@ public sealed record GameBalance(
 public static class BalanceReport
 {
     /// <summary>Plays each of <paramref name="seeds"/> for <paramref name="years"/> on its own board, in parallel, and measures it.</summary>
-    public static IReadOnlyList<GameBalance> Run(BoardSetup setup, CardSet cards, IReadOnlyList<ulong> seeds, int years)
+    public static IReadOnlyList<GameBalance> Run(BoardSetup setup, CardSet cards, IReadOnlyList<ulong> seeds, int years) =>
+        Run(setup, cards, seeds, years, BoardTurnOptions.Default);
+
+    /// <summary>Plays each of <paramref name="seeds"/> for <paramref name="years"/> with <paramref name="options"/> on its own board, in parallel, and measures it.</summary>
+    public static IReadOnlyList<GameBalance> Run(BoardSetup setup, CardSet cards, IReadOnlyList<ulong> seeds, int years, BoardTurnOptions? options)
     {
         GameBalance[] games = new GameBalance[seeds.Count];
-        Parallel.For(0, seeds.Count, index => games[index] = Play(setup, cards, seeds[index], years));
+        Parallel.For(0, seeds.Count, index => games[index] = Play(setup, cards, seeds[index], years, options));
         return games;
     }
 
     /// <summary>Plays one game and measures it.</summary>
-    public static GameBalance Play(BoardSetup setup, CardSet cards, ulong seed, int years)
+    public static GameBalance Play(BoardSetup setup, CardSet cards, ulong seed, int years) =>
+        Play(setup, cards, seed, years, BoardTurnOptions.Default);
+
+    /// <summary>Plays one game with <paramref name="options"/> and measures it.</summary>
+    public static GameBalance Play(BoardSetup setup, CardSet cards, ulong seed, int years, BoardTurnOptions? options)
     {
         Board board = Board.Create(setup, cards, seed);
         Dictionary<string, Card> byId = cards.Cards.ToDictionary(card => card.Id, StringComparer.Ordinal);
@@ -54,7 +62,7 @@ public static class BalanceReport
         List<int> independents = [];
         for (int turn = 0; turn < TurnTrace.TurnsIn(years); turn++)
         {
-            TurnTrace trace = BoardTurn.Play(board);
+            TurnTrace trace = BoardTurn.Play(board, options);
             if (board.Leader is { } leader) leading[leader]++;
             foreach (MoveTrace move in trace.Moves)
             {

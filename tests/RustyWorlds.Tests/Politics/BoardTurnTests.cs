@@ -116,4 +116,34 @@ public sealed class BoardTurnTests
         Assert.All(move.Alternatives, option => Assert.True(option.Score <= move.Score));
         Assert.NotEmpty(move.Changes);
     }
+
+    [Fact]
+    public void Default_and_null_options_are_bit_for_bit_identical_to_Play_without_options()
+    {
+        static string Run(Func<Board, TurnTrace> play)
+        {
+            Board board = Board.Create(TestBoards.ValleyTable(), TestBoards.ValleyCards(), seed: 7);
+            using StringWriter writer = new();
+            for (int turn = 0; turn < TurnTrace.TurnsIn(1); turn++) BoardTraceWriter.WriteJsonLine(writer, play(board));
+            return writer.ToString();
+        }
+
+        string baseline = Run(BoardTurn.Play);
+        string withNull = Run(board => BoardTurn.Play(board, null));
+        string withDefault = Run(board => BoardTurn.Play(board, BoardTurnOptions.Default));
+
+        Assert.Equal(baseline, withNull);
+        Assert.Equal(baseline, withDefault);
+    }
+
+    [Fact]
+    public void Without_rubber_banding_seats_move_in_rotating_table_order_not_trailing_first()
+    {
+        Board board = TestBoards.Create(TestBoards.TwoCrowns());
+        Assert.True(Prestige.Total(board, board.Seat("east")) < Prestige.Total(board, board.Seat("west")));
+
+        Assert.Equal(["west", "east"], BoardTurn.Play(board, BoardTurnOptions.NoRubberBanding).Moves.Select(move => move.Seat));
+        Assert.Equal(["east", "west"], BoardTurn.Play(board, BoardTurnOptions.NoRubberBanding).Moves.Select(move => move.Seat));
+        Assert.Equal(["west", "east"], BoardTurn.Play(board, BoardTurnOptions.NoRubberBanding).Moves.Select(move => move.Seat));
+    }
 }

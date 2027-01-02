@@ -41,16 +41,25 @@ public static class Balance
     }
 
     /// <summary>
-    /// The order the seats move in this week: the trailing seat by prestige first. Seats of equal prestige keep the
-    /// table's order, turned by one seat each week.
+    /// The table's seat order for this week without prestige-based catch-up sorting: <see cref="Board.Seats"/> rotated
+    /// by one seat each week so no seat holds a permanent first-mover advantage.
     /// </summary>
-    public static IReadOnlyList<Seat> Order(Board board)
+    public static IReadOnlyList<Seat> TableOrder(Board board)
     {
         int seats = board.Seats.Count;
-        return [.. Enumerable.Range(0, seats).Select(index => board.Seats[(board.Turn - 1 + index) % seats])
+        if (seats == 0) return [];
+        int start = ((board.Turn - 1) % seats + seats) % seats;
+        return [.. Enumerable.Range(0, seats).Select(index => board.Seats[(start + index) % seats])];
+    }
+
+    /// <summary>
+    /// The order the seats move in this week: the trailing seat by prestige first. Seats of equal prestige keep the
+    /// table's order, turned by one seat each week (<see cref="TableOrder"/>).
+    /// </summary>
+    public static IReadOnlyList<Seat> Order(Board board) =>
+        [.. TableOrder(board)
             .Select((seat, index) => (seat, index, prestige: Prestige.Total(board, seat)))
             .OrderBy(entry => entry.prestige).ThenBy(entry => entry.index).Select(entry => entry.seat)];
-    }
 
     /// <summary>The relation each season's drift moves the relation between <paramref name="a"/> and <paramref name="b"/> towards.</summary>
     public static int DriftTarget(Board board, Seat a, Seat b) => board.Leader == a.Id || board.Leader == b.Id ? LeaderDrift : 0;
