@@ -436,23 +436,11 @@ internal static class CrossroadsWardrobe
     /// <summary>
     /// Builds Crossroads' <see cref="WardrobeAssetLayout"/> mapped directly onto the shipped
     /// <c>content/people/*.glb</c> near+far whole-body meshes and frame motion packs.
-    /// Because Crossroads ships complete single-figure GLBs with embedded textures and no build morphs,
-    /// <see cref="FitCrossroadsPieces"/> collapses each runtime assembly plan to a single near/far body piece.
     /// </summary>
-    internal static WardrobeAssetLayout CreateAssetLayout() => new(
-        FaceModel: static face => NearModel(BodyForFace(face)),
-        FaceTexture: static face => NearModel(BodyForFace(face)),
-        FaceDryTexture: null,
-        HairModel: static (face, _) => NearModel(BodyForFace(face)),
-        CutModel: static cut => NearModel(cut),
-        FabricTexture: static fabric => NearModel(fabric),
-        TrimTexture: null,
-        HatModel: static hat => NearModel(BodyForHat(hat)),
-        HatTexture: static hat => NearModel(BodyForHat(hat)),
-        BeardModel: static beard => NearModel(BodyForBeard(beard)),
-        EyeTexture: static _ => NearModel("man"),
-        FitPieces: FitCrossroadsPieces,
-        ValidateCustomAssets: ValidateShippedFarAndMotionAssets);
+    internal static WardrobeAssetLayout CreateAssetLayout() => WardrobeAssetLayout.WholeBody(
+        cutModel: NearModel,
+        farCutModel: FarModel,
+        validateCustomAssets: ValidateShippedMotionAssets);
 
     /// <summary>Declarative population spec for <see cref="OldVillage"/>.</summary>
     internal static PlacePeopleSpec CreateOldVillageSpec() => new(
@@ -596,15 +584,23 @@ internal static class CrossroadsWardrobe
         PieceAssemblyPlanner.CollectPreloadMeshes(catalog ?? Catalog, layout ?? AssetLayout, people);
 
     /// <summary>Matches every generated resident needing a workplace against a real <see cref="Town"/>'s buildings.</summary>
-    internal static WorkplaceReport MatchWorkplaces(IReadOnlyList<DrawnPerson> people, Town town, WardrobeCatalog? catalog = null)
+    internal static WorkplaceReport MatchWorkplaces(
+        IReadOnlyList<DrawnPerson> people,
+        Town town,
+        WardrobeCatalog? catalog = null,
+        bool requirePreferredBuildingKind = false)
     {
         ArgumentNullException.ThrowIfNull(town);
-        return MatchWorkplaces(people, town.Buildings, catalog);
+        return MatchWorkplaces(people, town.Buildings, catalog, requirePreferredBuildingKind);
     }
 
     /// <summary>Matches every generated resident needing a workplace against a town's <see cref="Building"/> list.</summary>
-    internal static WorkplaceReport MatchWorkplaces(IReadOnlyList<DrawnPerson> people, IReadOnlyList<Building> buildings, WardrobeCatalog? catalog = null) =>
-        WorkplaceMatcher.Match(people, catalog ?? Catalog, buildings, WorkplaceGoods);
+    internal static WorkplaceReport MatchWorkplaces(
+        IReadOnlyList<DrawnPerson> people,
+        IReadOnlyList<Building> buildings,
+        WardrobeCatalog? catalog = null,
+        bool requirePreferredBuildingKind = false) =>
+        WorkplaceMatcher.Match(people, catalog ?? Catalog, buildings, WorkplaceGoods, requirePreferredBuildingKind);
 
     /// <summary>Creates a disk-backed <c>assetExists</c> predicate rooted at Crossroads' <c>content/</c> folder.</summary>
     internal static Func<string, bool> AssetExistsOnDisk(string contentRoot)
@@ -646,65 +642,11 @@ internal static class CrossroadsWardrobe
             ["tall-woman"] = female,
         });
 
-    private static string BodyForFace(string face) => face switch
-    {
-        "tall_man_young" or "tall_man_older" => "man",
-        "short_man_young" or "short_man_older" => "keeper",
-        "short_woman_young" => "woman",
-        "short_woman_older" => "grandmother",
-        "tall_woman_young" => "maid",
-        "tall_woman_older" => "weaver",
-        _ => "man",
-    };
-
-    private static string BodyForHat(string hat) => hat switch
-    {
-        "cap_tall_m" => "farmhand",
-        "helm_tall_m" => "guard",
-        "brim_short_m" => "keeper",
-        "helm_short_m" => "raider",
-        "shawl_short_w" => "grandmother",
-        "kerchief_tall_w" => "weaver",
-        _ => "man",
-    };
-
-    private static string BodyForBeard(string beard) => beard switch
-    {
-        "full" => "farmhand",
-        _ => "man",
-    };
-
-    private static void FitCrossroadsPieces(DrawnPerson person, CutSpec cut, PersonLod lod, List<PieceSpec> pieces)
-    {
-        // Crossroads ships complete single-figure GLBs (people/<cut>.glb and people/<cut>-far.glb) with embedded
-        // head, face, hair, and garments and without build or hat-seat morphs. Collapse the multi-piece default
-        // plan to one whole-body piece per resident so a renderer never draws overlapping figures; custom traits
-        // such as scarf and dialect remain as metadata on DrawnPerson.Traits.
-        string meshPath = lod == PersonLod.Far ? FarModel(person.Cut) : NearModel(person.Cut);
-        string appearanceKey = lod == PersonLod.Far
-            ? $"body-far:{person.Cut}|{cut.Frame}|{person.Colour}"
-            : $"body-near:{person.Cut}|{cut.Frame}|{person.Colour}";
-
-        pieces.Clear();
-        pieces.Add(new PieceSpec(
-            Slot: PersonPieceSlot.Coat,
-            MeshPath: meshPath,
-            AppearanceKey: appearanceKey,
-            MorphTargets: []));
-    }
-
-    private static void ValidateShippedFarAndMotionAssets(
+    private static void ValidateShippedMotionAssets(
         WardrobeCatalog catalog,
         Func<string, bool> assetExists,
         List<ValidationIssue> issues)
     {
-        foreach (string cutId in catalog.Cuts.Keys.OrderBy(k => k, StringComparer.Ordinal))
-        {
-            string farPath = FarModel(cutId);
-            if (!assetExists(farPath))
-                issues.Add(new ValidationIssue(ValidationSeverity.Error, $"cut:{cutId}", $"Missing companion far mesh '{farPath}'."));
-        }
-
         foreach (string frameId in catalog.Frames.Keys.OrderBy(k => k, StringComparer.Ordinal))
         {
             string baseMotion = $"people/motions/{frameId}-base.glb";
