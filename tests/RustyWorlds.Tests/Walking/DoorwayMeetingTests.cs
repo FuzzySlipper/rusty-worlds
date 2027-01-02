@@ -54,7 +54,7 @@ public sealed class DoorwayMeetingTests(ITestOutputHelper output)
 
             output.WriteLine($"width={width:0.0}m pushed={pushed} ids=({firstId},{secondId}): arrived step={arrivedAt}, worstOverlap={MathF.Max(0f, worstOverlap) * 100:0.0} cm, north={north.Feet}, south={south.Feet}");
             Assert.True(arrivedAt > 0, $"Walkers treaded in place at {width:0.0}m doorway (pushed={pushed}): north={north.Feet}, south={south.Feet}");
-            Assert.True(worstOverlap <= (pushed ? .20f : .05f), $"Bodies overlapped {worstOverlap * 100:0.0} cm at {width:0.0}m doorway.");
+            Assert.True(worstOverlap <= .05f, $"Bodies overlapped {worstOverlap * 100:0.0} cm at {width:0.0}m doorway.");
 
             void Move(Figure figure, Vector3 goal, ulong step)
             {
