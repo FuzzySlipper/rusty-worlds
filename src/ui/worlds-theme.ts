@@ -1,0 +1,1106 @@
+/**
+ * Shared skinnable CSS custom-property token contract (`--worlds-*`) and layered base styles for
+ * Rusty Worlds UI screens and controls.
+ *
+ * Games reskin the entire Worlds UI without forking any TypeScript logic by overriding `--worlds-*`
+ * tokens (via `installWorldsTheme`, `setTokens`, or a game stylesheet) and supplying optional SVG /
+ * image art hooks (cursors, equipment silhouettes, icons).
+ *
+ * Servo compatibility notes built into the base layer:
+ * - No reliance on `::backdrop` (modal scrims use explicit backdrop elements or spread shadows).
+ * - Servo does not match `:focus-visible` after scripted focus, so `setWorldsNavigationMode`
+ *   marks `.keyed-navigation` / `.controller-navigation` and base rules light both.
+ * - Reduced motion is controlled both by `@media (prefers-reduced-motion: reduce)` and explicit
+ *   `[data-worlds-motion="reduced"]` (setting `--worlds-motion-scale: 0`).
+ * - High contrast mode (`[data-worlds-contrast="high"]`) strengthens ink/surface/border contrast
+ *   and focus outlines without hiding structural cues (colour is never the only signal).
+ */
+
+export type WorldsMotionMode = 'normal' | 'reduced';
+export type WorldsContrastMode = 'normal' | 'high';
+export type WorldsNavigationMode = 'pointer' | 'keyboard' | 'controller';
+export type WorldsPresetName = 'neutral' | 'tavern' | 'stone' | 'frontier';
+
+export type WorldsTokenMap = Readonly<Record<string, string>>;
+
+/** Default neutral `--worlds-*` design tokens (WCAG AA compliant on dark slate surfaces). */
+export const WORLDS_THEME_TOKENS: WorldsTokenMap = Object.freeze({
+  // Surfaces
+  '--worlds-bg': '#10161c',
+  '--worlds-bg-panel': 'rgb(16 22 28 / .94)',
+  '--worlds-bg-elevated': '#1c242c',
+  '--worlds-bg-slot': '#232b32',
+  '--worlds-bg-slot-empty': '#161c22',
+  '--worlds-bg-recessed': '#0d1218',
+  '--worlds-bg-scrim': 'rgb(6 10 14 / .62)',
+  '--worlds-bg-parchment': '#e6dcc0',
+  '--worlds-bg-parchment-deep': '#d2c49e',
+
+  // Inks / foregrounds
+  '--worlds-ink': '#f2eee4',
+  '--worlds-ink-strong': '#ffffff',
+  '--worlds-ink-muted': '#b5b1a7',
+  '--worlds-ink-dark': '#221d17',
+  '--worlds-ink-dark-muted': '#584934',
+
+  // Accents & semantic feedback (always paired with text/icon cues, never colour alone)
+  '--worlds-accent': '#d8a657',
+  '--worlds-accent-bright': '#f4cf86',
+  '--worlds-accent-soft': 'rgb(216 166 87 / .22)',
+  '--worlds-accent-border': '#8a6a3a',
+  '--worlds-danger': '#d96b52',
+  '--worlds-danger-soft': 'rgb(217 107 82 / .20)',
+  '--worlds-warning': '#e6b85c',
+  '--worlds-warning-soft': 'rgb(230 184 92 / .18)',
+  '--worlds-success': '#7eb074',
+  '--worlds-success-soft': 'rgb(126 176 116 / .20)',
+  '--worlds-info': '#7fb0cf',
+  '--worlds-info-soft': 'rgb(127 176 207 / .18)',
+
+  // Borders & radii
+  '--worlds-border': '#3f4a54',
+  '--worlds-border-subtle': '#2b343d',
+  '--worlds-border-strong': '#647280',
+  '--worlds-border-accent': '#d8a657',
+  '--worlds-border-width': '1px',
+  '--worlds-radius-sm': '4px',
+  '--worlds-radius-md': '6px',
+  '--worlds-radius-lg': '10px',
+  '--worlds-radius-pill': '999px',
+
+  // Elevation & focus
+  '--worlds-shadow-sm': '0 2px 8px rgb(0 0 0 / .38)',
+  '--worlds-shadow-md': '0 10px 28px rgb(0 0 0 / .56)',
+  '--worlds-shadow-lg': '0 20px 56px rgb(0 0 0 / .72)',
+  '--worlds-shadow-glow': '0 0 12px rgb(216 166 87 / .42)',
+  '--worlds-focus-ring': '#f4cf86',
+  '--worlds-focus-offset': '2px',
+  '--worlds-text-shadow': '0 1px 2px rgb(0 0 0 / .72)',
+
+  // Typography & scale
+  '--worlds-font-body': "system-ui, -apple-system, 'Segoe UI', sans-serif",
+  '--worlds-font-display': "Georgia, 'Times New Roman', serif",
+  '--worlds-font-serif': "Georgia, 'Times New Roman', serif",
+  '--worlds-font-mono': "ui-monospace, SFMono-Regular, Menlo, monospace",
+  '--worlds-text-scale': '1',
+  '--worlds-line-height': '1.45',
+  '--worlds-font-size-xs': 'calc(0.76rem * var(--worlds-text-scale))',
+  '--worlds-font-size-sm': 'calc(0.86rem * var(--worlds-text-scale))',
+  '--worlds-font-size-md': 'calc(0.96rem * var(--worlds-text-scale))',
+  '--worlds-font-size-lg': 'calc(1.16rem * var(--worlds-text-scale))',
+  '--worlds-font-size-xl': 'calc(1.42rem * var(--worlds-text-scale))',
+
+  // Spacing scale
+  '--worlds-space-1': '4px',
+  '--worlds-space-2': '8px',
+  '--worlds-space-3': '12px',
+  '--worlds-space-4': '16px',
+  '--worlds-space-5': '22px',
+  '--worlds-space-6': '30px',
+
+  // Motion
+  '--worlds-motion-scale': '1',
+  '--worlds-motion-fast': 'calc(90ms * var(--worlds-motion-scale))',
+  '--worlds-motion-normal': 'calc(160ms * var(--worlds-motion-scale))',
+  '--worlds-motion-slow': 'calc(240ms * var(--worlds-motion-scale))',
+  '--worlds-motion-ease': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+
+  // Canonical z-index layer contract
+  '--worlds-z-hud': '10',
+  '--worlds-z-compass': '12',
+  '--worlds-z-talk': '20',
+  '--worlds-z-panel': '30',
+  '--worlds-z-hotbar': '40',
+  '--worlds-z-radial': '50',
+  '--worlds-z-menu': '60',
+  '--worlds-z-modal': '70',
+  '--worlds-z-loading': '80',
+  '--worlds-z-console': '90',
+  '--worlds-z-tooltip': '100',
+  '--worlds-z-drag-ghost': '110',
+  '--worlds-z-cursor': '200',
+
+  // Cursor visual tokens
+  '--worlds-cursor-size': '30px',
+  '--worlds-cursor-color': '#f5ebd1',
+  '--worlds-cursor-outline': '#120f0b',
+  '--worlds-cursor-accent': '#e5b864',
+  '--worlds-cursor-danger': '#e05d44',
+  '--worlds-cursor-success': '#7cc46f',
+  '--worlds-cursor-glow': 'drop-shadow(0 2px 3px rgb(0 0 0 / .75))',
+});
+
+/**
+ * Built-in theme presets proving zero-fork skinnability across game aesthetics:
+ * - `tavern`: Crossroads' warm weathered slate, aged brass, and parchment reference skin.
+ * - `stone`: Dark-fantasy stone & antique gold (aligned with Dagger's palette).
+ * - `frontier`: Sun-washed timber, sage & linen (aligned with Wandering's tone).
+ */
+export const WORLDS_PRESET_THEMES: Readonly<Record<WorldsPresetName, WorldsTokenMap>> = Object.freeze({
+  neutral: WORLDS_THEME_TOKENS,
+  tavern: Object.freeze({
+    ...WORLDS_THEME_TOKENS,
+    '--worlds-bg': '#121519',
+    '--worlds-bg-panel': 'rgb(20 22 25 / .95)',
+    '--worlds-bg-elevated': '#232528',
+    '--worlds-bg-slot': '#272a2e',
+    '--worlds-bg-slot-empty': '#181a1d',
+    '--worlds-bg-recessed': '#101215',
+    '--worlds-bg-scrim': 'rgb(9 10 12 / .68)',
+    '--worlds-bg-parchment': '#e8dcc0',
+    '--worlds-bg-parchment-deep': '#d4c39b',
+    '--worlds-ink': '#f3ecda',
+    '--worlds-ink-muted': '#bbb29c',
+    '--worlds-accent': '#d9a44b',
+    '--worlds-accent-bright': '#f7d58b',
+    '--worlds-accent-soft': 'rgb(217 164 75 / .24)',
+    '--worlds-accent-border': '#8f6b32',
+    '--worlds-border': '#4a4339',
+    '--worlds-border-subtle': '#312d27',
+    '--worlds-border-strong': '#78674c',
+    '--worlds-cursor-color': '#f8eed3',
+    '--worlds-cursor-accent': '#e7b65c',
+  }),
+  stone: Object.freeze({
+    ...WORLDS_THEME_TOKENS,
+    '--worlds-bg': '#151712',
+    '--worlds-bg-panel': 'rgb(21 23 18 / .96)',
+    '--worlds-bg-elevated': '#25261f',
+    '--worlds-bg-slot': '#2b291f',
+    '--worlds-bg-slot-empty': '#181913',
+    '--worlds-bg-recessed': '#0f100c',
+    '--worlds-bg-scrim': 'rgb(5 6 4 / .74)',
+    '--worlds-bg-parchment': '#e8d9b5',
+    '--worlds-bg-parchment-deep': '#d0bd90',
+    '--worlds-ink': '#f2e3ba',
+    '--worlds-ink-muted': '#b9ae8c',
+    '--worlds-ink-dark': '#35210f',
+    '--worlds-accent': '#d4b56b',
+    '--worlds-accent-bright': '#f4d983',
+    '--worlds-accent-soft': 'rgb(212 181 107 / .22)',
+    '--worlds-accent-border': '#897445',
+    '--worlds-border': '#6d603f',
+    '--worlds-border-subtle': '#3d3625',
+    '--worlds-border-strong': '#9c8653',
+    '--worlds-radius-sm': '2px',
+    '--worlds-radius-md': '3px',
+    '--worlds-radius-lg': '4px',
+  }),
+  frontier: Object.freeze({
+    ...WORLDS_THEME_TOKENS,
+    '--worlds-bg': '#18201b',
+    '--worlds-bg-panel': 'rgb(24 34 28 / .94)',
+    '--worlds-bg-elevated': '#243129',
+    '--worlds-bg-slot': '#2a382f',
+    '--worlds-bg-slot-empty': '#16201a',
+    '--worlds-bg-recessed': '#101813',
+    '--worlds-bg-scrim': 'rgb(10 15 12 / .58)',
+    '--worlds-bg-parchment': '#ece5d1',
+    '--worlds-bg-parchment-deep': '#d6ccb1',
+    '--worlds-ink': '#f2efe6',
+    '--worlds-ink-muted': '#b4bfb2',
+    '--worlds-accent': '#8fb87f',
+    '--worlds-accent-bright': '#b9e0a6',
+    '--worlds-accent-soft': 'rgb(143 184 127 / .22)',
+    '--worlds-accent-border': '#58784e',
+    '--worlds-border': '#415548',
+    '--worlds-border-subtle': '#2b3a30',
+    '--worlds-border-strong': '#6a8772',
+    '--worlds-focus-ring': '#c8e8b8',
+    '--worlds-cursor-accent': '#9ed08b',
+  }),
+});
+
+function tokenBlock(tokens: WorldsTokenMap): string {
+  return Object.entries(tokens)
+    .map(([name, value]) => `  ${name}: ${value};`)
+    .join('\n');
+}
+
+/** Shared CSS rules driven purely by `--worlds-*` custom properties. */
+export const WORLDS_BASE_CSS = `
+:root {
+${tokenBlock(WORLDS_THEME_TOKENS)}
+}
+
+/* Reduced motion: both explicit setting and OS preference zero out transitions and animations. */
+[data-worlds-motion="reduced"] {
+  --worlds-motion-scale: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-worlds-motion="normal"]) {
+    --worlds-motion-scale: 0;
+  }
+}
+
+/* High contrast mode: stronger ink/surface contrast and bold focus/border clarity. */
+[data-worlds-contrast="high"] {
+  --worlds-bg: #050708;
+  --worlds-bg-panel: #080b0d;
+  --worlds-bg-elevated: #14191e;
+  --worlds-bg-slot: #181f26;
+  --worlds-bg-slot-empty: #0c1014;
+  --worlds-bg-recessed: #000000;
+  --worlds-bg-scrim: rgb(0 0 0 / .84);
+  --worlds-ink: #ffffff;
+  --worlds-ink-muted: #e2dfd6;
+  --worlds-accent: #ffd166;
+  --worlds-accent-bright: #ffe69a;
+  --worlds-border: #b8b3a6;
+  --worlds-border-strong: #ffffff;
+  --worlds-border-width: 2px;
+  --worlds-focus-ring: #fff08a;
+  --worlds-danger: #ff7c61;
+  --worlds-success: #93e884;
+  --worlds-warning: #ffda6b;
+}
+
+/* Servo does not match :focus-visible after scripted focus; keyed/controller modes highlight :focus directly. */
+:where(.keyed-navigation, .controller-navigation) :focus {
+  outline: 2px solid var(--worlds-focus-ring);
+  outline-offset: var(--worlds-focus-offset);
+}
+:where(.worlds-focusable):focus-visible {
+  outline: 2px solid var(--worlds-focus-ring);
+  outline-offset: var(--worlds-focus-offset);
+}
+
+/* Shared scrollbar styling */
+.worlds-scrollable {
+  scrollbar-width: none;
+}
+.worlds-scrollable::-webkit-scrollbar {
+  display: none;
+}
+.worlds-scrollbar {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 9px;
+  z-index: 2;
+  border-radius: var(--worlds-radius-pill);
+  background: rgb(255 255 255 / .08);
+  pointer-events: auto;
+}
+.worlds-scrollbar-thumb {
+  width: 100%;
+  border-radius: var(--worlds-radius-pill);
+  background: var(--worlds-accent-border);
+  transition: background-color var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-scrollbar-thumb:hover,
+.worlds-scrollbar-thumb.is-dragging {
+  background: var(--worlds-accent);
+}
+
+/* Shared tooltip styling */
+.worlds-tooltip {
+  position: fixed;
+  z-index: var(--worlds-z-tooltip);
+  max-width: min(26rem, calc(100vw - 16px));
+  padding: 7px 11px;
+  box-sizing: border-box;
+  background: var(--worlds-bg-recessed);
+  color: var(--worlds-ink);
+  border: var(--worlds-border-width) solid var(--worlds-border-accent);
+  border-radius: var(--worlds-radius-sm);
+  box-shadow: var(--worlds-shadow-md);
+  font-family: var(--worlds-font-body);
+  font-size: var(--worlds-font-size-sm);
+  line-height: 1.38;
+  pointer-events: none;
+  white-space: pre-line;
+}
+
+/* Shared surface helper for parchment reading surfaces (Dagger-aligned hook). */
+[data-worlds-surface="parchment"] {
+  background: var(--worlds-bg-parchment);
+  color: var(--worlds-ink-dark);
+  text-shadow: none;
+}
+
+/* Shared custom cursor layer (worlds-cursor.ts) */
+.worlds-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: var(--worlds-z-cursor);
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+  filter: var(--worlds-cursor-glow);
+  transform-origin: 0 0;
+}
+.worlds-cursor[hidden] {
+  display: none !important;
+}
+.worlds-cursor__art {
+  display: block;
+  width: var(--worlds-cursor-size);
+  height: var(--worlds-cursor-size);
+  transition: transform var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-cursor.is-down .worlds-cursor__art {
+  transform: scale(0.9);
+}
+
+/* Global OS cursor hiding while the custom cursor owns pointer rendering */
+.worlds-cursor-active,
+.worlds-cursor-active * {
+  cursor: none !important;
+}
+
+/* Shared visually-hidden utility (screen-reader safe; never display: none) */
+.worlds-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Game Menu (worlds-game-menu.ts) */
+.worlds-game-menu[hidden],
+.worlds-game-menu [hidden] {
+  display: none !important;
+}
+.worlds-game-menu {
+  position: fixed;
+  inset: 0;
+  z-index: var(--worlds-z-menu);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: var(--worlds-space-4);
+  box-sizing: border-box;
+  font-family: var(--worlds-font-body);
+  font-size: var(--worlds-font-size-md);
+  line-height: var(--worlds-line-height);
+  color: var(--worlds-ink);
+  pointer-events: auto;
+  user-select: none;
+}
+.worlds-game-menu__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--worlds-bg-scrim);
+  pointer-events: auto;
+}
+.worlds-game-menu__frame {
+  position: relative;
+  z-index: 1;
+  width: min(62rem, 94vw);
+  max-height: min(90vh, 52rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--worlds-space-3);
+  padding: var(--worlds-space-4) var(--worlds-space-5);
+  box-sizing: border-box;
+  background: var(--worlds-bg-panel);
+  border: var(--worlds-border-width) solid var(--worlds-border-accent);
+  border-radius: var(--worlds-radius-lg);
+  box-shadow: var(--worlds-shadow-lg);
+  overflow: hidden;
+  transition: opacity var(--worlds-motion-normal) var(--worlds-motion-ease),
+              transform var(--worlds-motion-normal) var(--worlds-motion-ease);
+}
+.worlds-game-menu.is-main .worlds-game-menu__frame {
+  width: min(29rem, 92vw);
+}
+.worlds-game-menu__head {
+  display: flex;
+  align-items: center;
+  gap: var(--worlds-space-3);
+  padding-bottom: var(--worlds-space-2);
+  border-bottom: 1px solid var(--worlds-border-subtle);
+}
+.worlds-game-menu__heading {
+  flex: 1;
+  min-width: 0;
+}
+.worlds-game-menu__title {
+  margin: 0;
+  font-family: var(--worlds-font-display);
+  font-size: var(--worlds-font-size-xl);
+  font-weight: 700;
+  color: var(--worlds-accent-bright);
+  letter-spacing: .02em;
+  text-shadow: var(--worlds-text-shadow);
+}
+.worlds-game-menu__subtitle {
+  margin: 2px 0 0;
+  font-size: var(--worlds-font-size-sm);
+  color: var(--worlds-ink-muted);
+}
+.worlds-game-menu__badge {
+  padding: 2px 8px;
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 600;
+  color: var(--worlds-warning);
+  background: var(--worlds-warning-soft);
+  border: 1px solid var(--worlds-warning);
+  border-radius: var(--worlds-radius-pill);
+}
+.worlds-game-menu__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 14px;
+}
+.worlds-game-menu__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--worlds-space-2);
+}
+.worlds-game-menu__btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--worlds-space-2);
+  width: 100%;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  color: var(--worlds-ink);
+  background: var(--worlds-bg-slot);
+  border: var(--worlds-border-width) solid var(--worlds-border);
+  border-radius: var(--worlds-radius-md);
+  transition: background-color var(--worlds-motion-fast) var(--worlds-motion-ease),
+              border-color var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-game-menu__btn:hover:not(:disabled),
+.worlds-game-menu__btn:focus:not(:disabled) {
+  background: var(--worlds-bg-elevated);
+  border-color: var(--worlds-border-accent);
+  box-shadow: var(--worlds-shadow-glow);
+}
+.worlds-game-menu__btn.is-primary {
+  background: var(--worlds-accent-soft);
+  border-color: var(--worlds-accent);
+  color: var(--worlds-ink-strong);
+}
+.worlds-game-menu__btn.is-danger:hover:not(:disabled),
+.worlds-game-menu__btn.is-danger:focus:not(:disabled) {
+  background: var(--worlds-danger-soft);
+  border-color: var(--worlds-danger);
+}
+.worlds-game-menu__btn:disabled {
+  opacity: .55;
+}
+.worlds-game-menu__btn-small {
+  padding: 5px 12px;
+  width: auto;
+  justify-content: center;
+  font-size: var(--worlds-font-size-sm);
+}
+.worlds-game-menu__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--worlds-border-subtle);
+  padding-bottom: 8px;
+}
+.worlds-game-menu__tab {
+  padding: 6px 14px;
+  font: inherit;
+  font-size: var(--worlds-font-size-sm);
+  font-weight: 600;
+  color: var(--worlds-ink-muted);
+  background: var(--worlds-bg-recessed);
+  border: var(--worlds-border-width) solid var(--worlds-border-subtle);
+  border-radius: var(--worlds-radius-sm);
+  transition: color var(--worlds-motion-fast) var(--worlds-motion-ease),
+              border-color var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-game-menu__tab:hover,
+.worlds-game-menu__tab:focus {
+  color: var(--worlds-ink);
+  border-color: var(--worlds-border-strong);
+}
+.worlds-game-menu__tab[aria-selected="true"] {
+  color: var(--worlds-ink-strong);
+  background: var(--worlds-accent-soft);
+  border-color: var(--worlds-accent);
+}
+.worlds-game-menu__settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.worlds-game-menu__setting-row {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1fr) auto;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--worlds-bg-recessed);
+  border: 1px solid var(--worlds-border-subtle);
+  border-radius: var(--worlds-radius-md);
+}
+.worlds-game-menu__setting-row.is-disabled {
+  opacity: .68;
+}
+.worlds-game-menu__setting-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.worlds-game-menu__setting-name {
+  font-weight: 600;
+  color: var(--worlds-ink);
+}
+.worlds-game-menu__setting-desc {
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink-muted);
+}
+.worlds-game-menu__setting-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.worlds-game-menu__range {
+  width: 11rem;
+  height: 22px;
+  accent-color: var(--worlds-accent);
+}
+.worlds-game-menu__range-value {
+  min-width: 3.4em;
+  text-align: right;
+  font-family: var(--worlds-font-mono);
+  font-size: var(--worlds-font-size-sm);
+  color: var(--worlds-accent-bright);
+}
+.worlds-game-menu__select {
+  min-width: 11rem;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: var(--worlds-font-size-sm);
+  color: var(--worlds-ink);
+  background: var(--worlds-bg-slot);
+  border: 1px solid var(--worlds-border);
+  border-radius: var(--worlds-radius-sm);
+}
+.worlds-game-menu__slots {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.worlds-game-menu__slot {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 12px;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--worlds-bg-recessed);
+  border: var(--worlds-border-width) solid var(--worlds-border);
+  border-radius: var(--worlds-radius-md);
+}
+.worlds-game-menu__slot.is-empty {
+  border-style: dashed;
+  color: var(--worlds-ink-muted);
+}
+.worlds-game-menu__slot-title {
+  margin: 0;
+  font-weight: 700;
+  color: var(--worlds-ink-strong);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.worlds-game-menu__slot-tag {
+  padding: 1px 6px;
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 700;
+  border-radius: var(--worlds-radius-sm);
+  background: var(--worlds-info-soft);
+  color: var(--worlds-info);
+  border: 1px solid var(--worlds-info);
+}
+.worlds-game-menu__slot-tag.is-manual {
+  background: var(--worlds-accent-soft);
+  color: var(--worlds-accent-bright);
+  border-color: var(--worlds-accent);
+}
+.worlds-game-menu__slot-meta {
+  margin: 2px 0 0;
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink-muted);
+}
+.worlds-game-menu__slot-acts {
+  display: flex;
+  gap: 6px;
+}
+.worlds-game-menu__controls-group {
+  margin-bottom: var(--worlds-space-3);
+}
+.worlds-game-menu__controls-title {
+  margin: 0 0 6px;
+  font-size: var(--worlds-font-size-sm);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--worlds-accent);
+}
+.worlds-game-menu__controls-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--worlds-border-subtle);
+  font-size: var(--worlds-font-size-sm);
+}
+.worlds-game-menu__kbd {
+  display: inline-block;
+  padding: 2px 7px;
+  font-family: var(--worlds-font-mono);
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 600;
+  color: var(--worlds-accent-bright);
+  background: var(--worlds-bg-slot);
+  border: 1px solid var(--worlds-border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--worlds-radius-sm);
+}
+.worlds-game-menu__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--worlds-space-3);
+  padding-top: var(--worlds-space-2);
+  border-top: 1px solid var(--worlds-border-subtle);
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink-muted);
+}
+.worlds-game-menu__confirm {
+  position: fixed;
+  inset: 0;
+  z-index: var(--worlds-z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--worlds-bg-scrim);
+}
+.worlds-game-menu__confirm-box {
+  width: min(28rem, 90vw);
+  padding: var(--worlds-space-4) var(--worlds-space-5);
+  box-sizing: border-box;
+  background: var(--worlds-bg-panel);
+  border: var(--worlds-border-width) solid var(--worlds-border-accent);
+  border-radius: var(--worlds-radius-md);
+  box-shadow: var(--worlds-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--worlds-space-3);
+}
+.worlds-game-menu__confirm-title {
+  margin: 0;
+  font-family: var(--worlds-font-display);
+  font-size: var(--worlds-font-size-lg);
+  color: var(--worlds-ink-strong);
+}
+.worlds-game-menu__confirm-body {
+  margin: 0;
+  color: var(--worlds-ink-muted);
+  font-size: var(--worlds-font-size-sm);
+}
+.worlds-game-menu__confirm-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Shared cycler, stepper, select-list defaults inside Worlds screens */
+:where(.worlds-cycler, .worlds-stepper) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+:where(.worlds-cycler-step, .worlds-stepper-step) {
+  width: 2em;
+  height: 2em;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--worlds-ink);
+  background: var(--worlds-bg-slot);
+  border: 1px solid var(--worlds-border);
+  border-radius: var(--worlds-radius-sm);
+}
+:where(.worlds-cycler-step, .worlds-stepper-step):hover:not(:disabled),
+:where(.worlds-cycler-step, .worlds-stepper-step):focus:not(:disabled) {
+  background: var(--worlds-bg-elevated);
+  border-color: var(--worlds-border-accent);
+}
+:where(.worlds-cycler-step, .worlds-stepper-step):disabled {
+  opacity: .42;
+}
+:where(.worlds-cycler-value) {
+  min-width: 8.5em;
+  padding: 4px 10px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--worlds-ink);
+  background: var(--worlds-bg-slot-empty);
+  border: 1px solid var(--worlds-border);
+  border-radius: var(--worlds-radius-sm);
+}
+:where(.worlds-stepper input[type="number"]) {
+  width: 4em;
+  padding: 4px 6px;
+  text-align: center;
+  font: inherit;
+  font-weight: 600;
+  color: var(--worlds-ink);
+  background: var(--worlds-bg-slot-empty);
+  border: 1px solid var(--worlds-border);
+  border-radius: var(--worlds-radius-sm);
+}
+.worlds-select-list {
+  position: fixed;
+  z-index: var(--worlds-z-modal);
+  margin: 0;
+  padding: 4px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: var(--worlds-bg-panel);
+  color: var(--worlds-ink);
+  border: var(--worlds-border-width) solid var(--worlds-border-accent);
+  border-radius: var(--worlds-radius-md);
+  box-shadow: var(--worlds-shadow-lg);
+  font-family: var(--worlds-font-body);
+  font-size: var(--worlds-font-size-sm);
+}
+.worlds-select-list::backdrop {
+  background: transparent;
+}
+.worlds-select-group {
+  padding: 5px 8px 2px;
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--worlds-accent);
+}
+.worlds-select-option {
+  padding: 6px 10px;
+  border-radius: var(--worlds-radius-sm);
+}
+.worlds-select-option:hover,
+.worlds-select-option:focus {
+  background: var(--worlds-bg-elevated);
+  outline: none;
+}
+.worlds-select-option[aria-selected="true"] {
+  background: var(--worlds-accent-soft);
+  color: var(--worlds-ink-strong);
+  font-weight: 600;
+}
+.worlds-select-option[aria-disabled="true"] {
+  opacity: .48;
+}
+
+/* Character Sheet (worlds-character.ts) */
+.worlds-character[hidden],
+.worlds-character [hidden] {
+  display: none !important;
+}
+.worlds-character {
+  position: fixed;
+  inset: 0;
+  z-index: var(--worlds-z-panel);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: var(--worlds-space-4);
+  box-sizing: border-box;
+  background: var(--worlds-bg-scrim);
+  color: var(--worlds-ink);
+  font-family: var(--worlds-font-body);
+  font-size: var(--worlds-font-size-md);
+  line-height: var(--worlds-line-height);
+  pointer-events: auto;
+  user-select: none;
+}
+.worlds-character__panel {
+  width: min(64rem, 94vw);
+  max-height: min(90vh, 52rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--worlds-space-3);
+  padding: var(--worlds-space-4) var(--worlds-space-5);
+  box-sizing: border-box;
+  background: var(--worlds-bg-panel);
+  border: var(--worlds-border-width) solid var(--worlds-border-accent);
+  border-radius: var(--worlds-radius-lg);
+  box-shadow: var(--worlds-shadow-lg);
+  overflow: hidden;
+}
+.worlds-character__head {
+  display: flex;
+  align-items: center;
+  gap: var(--worlds-space-3);
+  padding-bottom: var(--worlds-space-2);
+  border-bottom: 1px solid var(--worlds-border-subtle);
+}
+.worlds-character__identity {
+  flex: 1;
+  min-width: 0;
+}
+.worlds-character__name {
+  margin: 0;
+  font-family: var(--worlds-font-display);
+  font-size: var(--worlds-font-size-xl);
+  color: var(--worlds-accent-bright);
+}
+.worlds-character__meta {
+  margin: 2px 0 0;
+  font-size: var(--worlds-font-size-sm);
+  color: var(--worlds-ink-muted);
+}
+.worlds-character__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--worlds-space-3);
+}
+@media (max-width: 960px) {
+  .worlds-character__body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .worlds-character__body {
+    grid-template-columns: 1fr;
+  }
+}
+.worlds-character__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--worlds-space-3);
+  background: var(--worlds-bg-recessed);
+  border: 1px solid var(--worlds-border-subtle);
+  border-radius: var(--worlds-radius-md);
+}
+.worlds-character__card-title {
+  margin: 0;
+  font-family: var(--worlds-font-display);
+  font-size: var(--worlds-font-size-md);
+  color: var(--worlds-accent);
+  border-bottom: 1px solid var(--worlds-border-subtle);
+  padding-bottom: 4px;
+}
+.worlds-character__vital {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.worlds-character__vital-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--worlds-font-size-sm);
+}
+.worlds-character__bar {
+  height: 8px;
+  border-radius: var(--worlds-radius-pill);
+  background: var(--worlds-bg-slot-empty);
+  border: 1px solid var(--worlds-border-subtle);
+  overflow: hidden;
+}
+.worlds-character__bar-fill {
+  height: 100%;
+  background: var(--worlds-accent);
+  transition: width var(--worlds-motion-normal) var(--worlds-motion-ease);
+}
+.worlds-character__bar.is-health .worlds-character__bar-fill { background: var(--worlds-danger); }
+.worlds-character__bar.is-stamina .worlds-character__bar-fill { background: var(--worlds-success); }
+.worlds-character__bar.is-warn .worlds-character__bar-fill { background: var(--worlds-warning); }
+.worlds-character__bar.is-info .worlds-character__bar-fill { background: var(--worlds-info); }
+.worlds-character__stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--worlds-radius-sm);
+  border-bottom: 1px solid var(--worlds-border-subtle);
+  font-size: var(--worlds-font-size-sm);
+}
+.worlds-character__stat-value {
+  font-family: var(--worlds-font-mono);
+  font-weight: 700;
+  color: var(--worlds-ink-strong);
+}
+.worlds-character__stat-mod.is-pos { color: var(--worlds-success); }
+.worlds-character__stat-mod.is-neg { color: var(--worlds-danger); }
+.worlds-character__gear-slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--worlds-bg-slot);
+  border: 1px solid var(--worlds-border);
+  border-radius: var(--worlds-radius-sm);
+  color: var(--worlds-ink);
+  font: inherit;
+  text-align: left;
+}
+.worlds-character__gear-slot.is-empty {
+  background: var(--worlds-bg-slot-empty);
+  border-style: dashed;
+  color: var(--worlds-ink-muted);
+}
+.worlds-character__gear-slot:hover,
+.worlds-character__gear-slot:focus {
+  border-color: var(--worlds-border-accent);
+}
+.worlds-character__effect {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: var(--worlds-radius-sm);
+  border: 1px solid var(--worlds-border-subtle);
+  background: var(--worlds-bg-slot-empty);
+  font-size: var(--worlds-font-size-sm);
+}
+.worlds-character__effect.is-buff {
+  border-left: 3px solid var(--worlds-success);
+}
+.worlds-character__effect.is-ailment {
+  border-left: 3px solid var(--worlds-danger);
+}
+.worlds-character__effect.is-need {
+  border-left: 3px solid var(--worlds-warning);
+}
+.worlds-character__effect-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+}
+.worlds-character__effect-note {
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink-muted);
+}
+.worlds-character__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--worlds-space-3);
+  padding-top: var(--worlds-space-2);
+  border-top: 1px solid var(--worlds-border-subtle);
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink-muted);
+}
+`;
+
+export interface WorldsThemeOptions {
+  readonly preset?: WorldsPresetName;
+  readonly tokens?: WorldsTokenMap;
+  readonly contrast?: WorldsContrastMode;
+  readonly motion?: WorldsMotionMode;
+  readonly textScale?: number;
+  /** Optional extra CSS appended after the base layer. */
+  readonly extraCss?: string;
+}
+
+export interface MountedWorldsTheme {
+  readonly style: HTMLStyleElement;
+  setPreset(preset: WorldsPresetName): void;
+  setTokens(overrides: WorldsTokenMap): void;
+  setContrast(mode: WorldsContrastMode): void;
+  setMotion(mode: WorldsMotionMode): void;
+  setTextScale(scale: number): void;
+  setNavigationMode(mode: WorldsNavigationMode): void;
+  dispose(): void;
+}
+
+/** Updates `.keyed-navigation` and `.controller-navigation` classes so Servo renders focus rings. */
+export function setWorldsNavigationMode(root: HTMLElement, mode: WorldsNavigationMode): void {
+  root.classList.toggle('keyed-navigation', mode === 'keyboard' || mode === 'controller');
+  root.classList.toggle('controller-navigation', mode === 'controller');
+}
+
+/** Installs the shared `--worlds-*` token layer and base stylesheet onto `root`. */
+export function installWorldsTheme(
+  root: HTMLElement,
+  options: WorldsThemeOptions = {},
+): MountedWorldsTheme {
+  const doc = root.ownerDocument;
+  const docEl = doc.documentElement ?? root;
+  const style = doc.createElement('style');
+  style.setAttribute('data-worlds-theme', '');
+  style.textContent = options.extraCss
+    ? `${WORLDS_BASE_CSS}\n${options.extraCss}`
+    : WORLDS_BASE_CSS;
+  (doc.head ?? root).append(style);
+
+  const appliedKeys = new Set<string>();
+  const clearKeys = (): void => {
+    for (const key of appliedKeys) docEl.style?.removeProperty?.(key);
+    appliedKeys.clear();
+  };
+  const applyTokens = (overrides: WorldsTokenMap): void => {
+    for (const [name, value] of Object.entries(overrides)) {
+      if (!name.startsWith('--')) continue;
+      docEl.style?.setProperty?.(name, value);
+      appliedKeys.add(name);
+    }
+  };
+
+  if (options.preset && options.preset !== 'neutral') {
+    applyTokens(WORLDS_PRESET_THEMES[options.preset]);
+  }
+  if (options.tokens) applyTokens(options.tokens);
+
+  const setContrast = (mode: WorldsContrastMode): void => {
+    docEl.setAttribute('data-worlds-contrast', mode);
+  };
+  const setMotion = (mode: WorldsMotionMode): void => {
+    docEl.setAttribute('data-worlds-motion', mode);
+  };
+  const setTextScale = (scale: number): void => {
+    const clamped = Number.isFinite(scale) ? Math.min(1.6, Math.max(0.8, scale)) : 1;
+    docEl.style?.setProperty?.('--worlds-text-scale', String(Number(clamped.toFixed(3))));
+    appliedKeys.add('--worlds-text-scale');
+  };
+
+  if (options.contrast) setContrast(options.contrast);
+  if (options.motion) setMotion(options.motion);
+  if (options.textScale !== undefined) setTextScale(options.textScale);
+
+  return {
+    style,
+    setPreset(preset) {
+      clearKeys();
+      applyTokens(WORLDS_PRESET_THEMES[preset]);
+    },
+    setTokens: applyTokens,
+    setContrast,
+    setMotion,
+    setTextScale,
+    setNavigationMode(mode) {
+      setWorldsNavigationMode(root, mode);
+    },
+    dispose() {
+      clearKeys();
+      docEl.removeAttribute('data-worlds-contrast');
+      docEl.removeAttribute('data-worlds-motion');
+      root.classList.remove('keyed-navigation', 'controller-navigation');
+      style.remove();
+    },
+  };
+}

@@ -1,11 +1,11 @@
 /** As much of a browser's page as the parts of Worlds touch, which goes on to the element around it until somebody stops it. */
 export class Part {
-  hidden = false; textContent = ''; title = ''; value = ''; focused = false; children = []; parentElement = null; listeners = {}; attributes = {}; style = {}; captured = null; box = { left: 0, top: 0, width: 0, height: 0 };
+  hidden = false; textContent = ''; title = ''; value = ''; focused = false; children = []; parentElement = null; listeners = {}; attributes = {}; style = {}; captured = null; box = { left: 0, top: 0, width: 0, height: 0 }; clientHeight = 0; scrollHeight = 0; scrollTop = 0;
   constructor(document) {
     this.ownerDocument = document;
     const names = new Set();
-    this.classList = { contains: (name) => names.has(name), remove: (name) => names.delete(name), toggle: (name, on) => (on ? names.add(name) : names.delete(name)) };
-    Object.defineProperty(this, 'className', { set: (text) => { names.clear(); for (const name of text.split(' ')) names.add(name); }, get: () => [...names].join(' ') });
+    this.classList = { add: (...xs) => { for (const x of xs) if (x) names.add(x); }, contains: (name) => names.has(name), remove: (...xs) => { for (const x of xs) names.delete(x); }, toggle: (name, on) => (on === undefined ? (names.has(name) ? (names.delete(name), false) : (names.add(name), true)) : (on ? names.add(name) : names.delete(name), Boolean(on))) };
+    Object.defineProperty(this, 'className', { set: (text) => { names.clear(); for (const name of text.split(' ')) if (name) names.add(name); }, get: () => [...names].join(' ') });
   }
   append(...parts) { for (const part of parts) { part.parentElement = this; this.children.push(part); } }
   replaceChildren(...parts) { for (const one of this.children) one.parentElement = null; this.children = []; this.append(...parts); }

@@ -25,6 +25,15 @@ public interface IPackWords
     /// <summary>What there is to say of it besides, such as whose it is, and what all of a pile weigh. Nothing is "".</summary>
     string About(in SearchLine line) => "";
 
+    /// <summary>Optional richer hover/focus tooltip (stat comparisons, effects, lore). Nothing is "".</summary>
+    string Tooltip(in SearchLine line) => "";
+
+    /// <summary>Optional rarity tag (`common`, `uncommon`, `rare`, `unique`, or game-defined). Nothing is "".</summary>
+    string Rarity(in SearchLine line) => "";
+
+    /// <summary>Optional currency readout shown beside a side's header (such as "142 gp"). Nothing is "".</summary>
+    string Currency(Search search, bool own) => "";
+
     /// <summary>How full a side is: "7 of 12". Nothing is "".</summary>
     string Holds(Search search, bool own) => "";
 
@@ -129,8 +138,20 @@ public sealed class PackPage(IPackWords words)
         return values.Object(("places", values.Array(worn)), ("lines", values.Array(says)), ("whyNot", values.Array(search.Carried is null ? [] : wornMarks)));
     }
 
-    private uint Cell(UiValueBuilder values, Search search, SearchLine line) =>
-        values.Object(("key", values.String(line.Lot.Key)), ("text", values.String(words.Call(line))), ("picture", values.String(pictures.AddressOf(words.Picture(line)))), ("count", values.Number(line.Lot.Unique is null ? line.Lot.Count : 0)), ("about", values.String(words.About(line))), ("faded", values.Boolean(search.Fades(line.Lot))));
+    private uint Cell(UiValueBuilder values, Search search, SearchLine line)
+    {
+        string tooltip = words.Tooltip(line);
+        string rarity = words.Rarity(line);
+        return values.Object(
+            ("key", values.String(line.Lot.Key)),
+            ("text", values.String(words.Call(line))),
+            ("picture", values.String(pictures.AddressOf(words.Picture(line)))),
+            ("count", values.Number(line.Lot.Unique is null ? line.Lot.Count : 0)),
+            ("about", values.String(words.About(line))),
+            ("tooltip", values.String(tooltip)),
+            ("rarity", values.String(rarity)),
+            ("faded", values.Boolean(search.Fades(line.Lot))));
+    }
 
     private string Call(Search search, in Lot lot)
     {
@@ -152,6 +173,7 @@ public sealed class PackPage(IPackWords words)
         }
         return values.Object(
             ("title", values.String(words.Title(search, own))),
+            ("currency", values.String(words.Currency(search, own))),
             ("holds", values.String(words.Holds(search, own))),
             ("load", words.Load(search, own) is (double has, double most) ? values.Object(("has", values.Number(has)), ("most", values.Number(most))) : values.Null()),
             ("columns", values.Number(side.Columns)),
