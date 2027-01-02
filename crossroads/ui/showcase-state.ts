@@ -139,7 +139,7 @@ export function buildCharacterFacts(
     name: 'Wayfarer',
     subtitle: place,
     levelText: timeText || 'First Watch',
-    portrait: 'ui-art/portrait-wayfarer.png',
+    portrait: 'product-content/ui-art/portrait-wayfarer.png',
     portraitAlt: 'Wayfarer',
     weight: load ? `Carry ${load.has.toFixed(1)} / ${load.most.toFixed(1)} kg` : 'Pack Ready',
     currency: pack?.sides?.own?.currency || '42 silver',

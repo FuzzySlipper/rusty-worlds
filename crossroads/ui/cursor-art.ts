@@ -11,37 +11,37 @@ export function buildCrossroadsCursorArt(size = DEFAULT_CROSSROADS_CURSOR_SIZE):
   const tip = Math.max(1, Math.round((size / 38) * 1));
   return Object.freeze({
     default: {
-      imageUrl: 'ui-art/cursors/cursor-default.png',
+      imageUrl: 'product-content/ui-art/cursors/cursor-default.png',
       hotspot: [tip, tip],
       size,
     },
     pointer: {
-      imageUrl: 'ui-art/cursors/cursor-pointer.png',
+      imageUrl: 'product-content/ui-art/cursors/cursor-pointer.png',
       hotspot: [tip, tip],
       size,
     },
     grab: {
-      imageUrl: 'ui-art/cursors/cursor-grab.png',
+      imageUrl: 'product-content/ui-art/cursors/cursor-grab.png',
       hotspot: [half, half],
       size,
     },
     grabbing: {
-      imageUrl: 'ui-art/cursors/cursor-grabbing.png',
+      imageUrl: 'product-content/ui-art/cursors/cursor-grabbing.png',
       hotspot: [half, half],
       size,
     },
     interact: {
-      imageUrl: 'ui-art/cursors/cursor-interact.png',
+      imageUrl: 'product-content/ui-art/cursors/cursor-interact.png',
       hotspot: [half, half],
       size,
     },
     attack: {
-      imageUrl: 'ui-art/cursors/cursor-attack.png',
+      imageUrl: 'product-content/ui-art/cursors/cursor-attack.png',
       hotspot: [half, half],
       size,
     },
     invalid: {
-      imageUrl: 'ui-art/cursors/cursor-invalid.png',
+      imageUrl: 'product-content/ui-art/cursors/cursor-invalid.png',
       hotspot: [half, half],
       size,
     },
@@ -86,7 +86,7 @@ export function buildCrossroadsCursorArt(size = DEFAULT_CROSSROADS_CURSOR_SIZE):
       </svg>`,
     },
     disabled: {
-      imageUrl: 'ui-art/cursors/cursor-invalid.png',
+      imageUrl: 'product-content/ui-art/cursors/cursor-invalid.png',
       hotspot: [half, half],
       size: Math.max(28, size - 4),
     },

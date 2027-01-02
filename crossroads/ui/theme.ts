@@ -29,7 +29,7 @@ export const CROSSROADS_SKIN_CSS = `
     --worlds-hotbar-slot-size: 56px;
     --worlds-hotbar-gap: 6px;
     --worlds-ornament-divider-height: 22px;
-    --worlds-ornament-divider-image: url("ui-art/header-divider.png");
+    --worlds-ornament-divider-image: url("product-content/ui-art/header-divider.png");
     --worlds-ornament-divider-size: contain;
     --worlds-cursor-size: 38px;
   }
@@ -67,12 +67,13 @@ export const CROSSROADS_SKIN_CSS = `
   .worlds-game-menu__confirm-box,
   .worlds-pack-split .split-box {
     background:
-      radial-gradient(ellipse at 50% 0%, rgba(217, 164, 75, 0.09) 0%, transparent 56%),
-      linear-gradient(180deg, rgba(12, 11, 10, 0.34) 0%, rgba(8, 7, 6, 0.64) 100%),
-      url("ui-art/panel-slate-bg.png") repeat;
+      radial-gradient(ellipse at 50% 0%, rgba(217, 164, 75, 0.11) 0%, transparent 56%),
+      linear-gradient(180deg, rgba(16, 13, 10, 0.42) 0%, rgba(10, 8, 6, 0.72) 100%),
+      url("product-content/ui-art/panel-slate-bg.png") repeat,
+      #16120e;
     background-clip: padding-box;
     border: 16px solid transparent;
-    border-image-source: url("ui-art/panel-frame-9slice.png");
+    border-image-source: url("product-content/ui-art/panel-frame-9slice.png");
     border-image-slice: 116;
     border-image-width: 22px;
     border-image-outset: 0px;
@@ -88,12 +89,13 @@ export const CROSSROADS_SKIN_CSS = `
   .worlds-hotbar .panel,
   .worlds-talk {
     background:
-      radial-gradient(ellipse at 50% 0%, rgba(217, 164, 75, 0.07) 0%, transparent 65%),
-      linear-gradient(180deg, rgba(12, 11, 10, 0.42) 0%, rgba(8, 7, 6, 0.74) 100%),
-      url("ui-art/panel-slate-bg.png") repeat;
+      radial-gradient(ellipse at 50% 0%, rgba(217, 164, 75, 0.09) 0%, transparent 65%),
+      linear-gradient(180deg, rgba(16, 13, 10, 0.48) 0%, rgba(10, 8, 6, 0.78) 100%),
+      url("product-content/ui-art/panel-slate-bg.png") repeat,
+      #16120e;
     background-clip: padding-box;
     border: 10px solid transparent;
-    border-image-source: url("ui-art/panel-frame-9slice.png");
+    border-image-source: url("product-content/ui-art/panel-frame-9slice.png");
     border-image-slice: 116;
     border-image-width: 14px;
     border-image-outset: 0px;
@@ -108,7 +110,7 @@ export const CROSSROADS_SKIN_CSS = `
   .worlds-ornament-divider {
     height: var(--worlds-ornament-divider-height, 22px);
     margin: -4px 0 2px;
-    background-image: url("ui-art/header-divider.png");
+    background-image: url("product-content/ui-art/header-divider.png");
     background-position: center;
     background-repeat: no-repeat;
     background-size: contain;
@@ -363,7 +365,7 @@ export const CROSSROADS_SKIN_CSS = `
   .worlds-tooltip {
     background:
       linear-gradient(180deg, rgba(24, 20, 15, 0.96), rgba(13, 11, 9, 0.98)),
-      url("ui-art/panel-slate-bg.png") repeat;
+      url("product-content/ui-art/panel-slate-bg.png") repeat;
     border: 2px solid var(--worlds-accent-border);
     border-top-color: var(--worlds-accent-bright);
     border-radius: 2px;
@@ -506,7 +508,7 @@ export const CROSSROADS_SKIN_CSS = `
     text-align: right;
     background:
       linear-gradient(180deg, rgba(18, 15, 12, 0.86), rgba(10, 9, 8, 0.92)),
-      url("ui-art/panel-slate-bg.png") repeat;
+      url("product-content/ui-art/panel-slate-bg.png") repeat;
     border: 2px solid var(--worlds-accent-border);
     border-radius: 2px;
     box-shadow: inset 0 1px 0 rgba(255, 232, 178, 0.16), 0 8px 24px rgba(0, 0, 0, 0.72);
@@ -535,7 +537,7 @@ export const CROSSROADS_SKIN_CSS = `
     height: 2.1em;
     padding: 3px;
     box-sizing: border-box;
-    background: url("ui-art/slot-socket.png") center / 100% 100% no-repeat;
+    background: url("product-content/ui-art/slot-socket.png") center / 100% 100% no-repeat;
     order: 1;
     object-fit: contain;
   }
@@ -572,7 +574,7 @@ export const CROSSROADS_SKIN_CSS = `
   .worlds-pack .gear .place {
     min-height: 7.4em;
     position: relative;
-    background: url("ui-art/slot-socket.png") center / 100% 100% no-repeat;
+    background: url("product-content/ui-art/slot-socket.png") center / 100% 100% no-repeat;
     border: none;
     border-radius: 0;
   }
@@ -664,7 +666,7 @@ export const CROSSROADS_SKIN_CSS = `
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    background: url("ui-art/slot-socket.png") center / 100% 100% no-repeat;
+    background: url("product-content/ui-art/slot-socket.png") center / 100% 100% no-repeat;
     border: none;
     border-radius: 0;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
@@ -672,7 +674,7 @@ export const CROSSROADS_SKIN_CSS = `
                 filter var(--worlds-motion-fast) var(--worlds-motion-ease);
   }
   .worlds-pack.is-compact-grid .side:not(.list):not(.gear) .place.empty {
-    background: url("ui-art/slot-socket.png") center / 100% 100% no-repeat;
+    background: url("product-content/ui-art/slot-socket.png") center / 100% 100% no-repeat;
     border: none;
     border-style: none;
     opacity: 0.9;
@@ -836,7 +838,7 @@ export const CROSSROADS_SKIN_CSS = `
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    background: url("ui-art/slot-socket.png") center / 100% 100% no-repeat;
+    background: url("product-content/ui-art/slot-socket.png") center / 100% 100% no-repeat;
     border: none;
     border-radius: 0;
     font-size: var(--worlds-font-size-xs);
@@ -848,7 +850,7 @@ export const CROSSROADS_SKIN_CSS = `
   }
   .worlds-hotbar .place.empty,
   .worlds-hotbar.is-compact .place.empty {
-    background: url("ui-art/slot-socket.png") center / 100% 100% no-repeat;
+    background: url("product-content/ui-art/slot-socket.png") center / 100% 100% no-repeat;
     border: none;
     border-style: none;
     opacity: 0.9;
@@ -948,7 +950,7 @@ export const CROSSROADS_SKIN_CSS = `
     border: none;
     border-radius: 0;
     box-shadow: none;
-    background: url("ui-art/radial-astrolabe-ring.png") center / 100% 100% no-repeat;
+    background: url("product-content/ui-art/radial-astrolabe-ring.png") center / 100% 100% no-repeat;
     filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.9));
     pointer-events: none;
     z-index: 2;
@@ -989,7 +991,7 @@ export const CROSSROADS_SKIN_CSS = `
     border: none;
     border-radius: 0;
     box-shadow: none;
-    background: url("ui-art/radial-center-medallion.png") center / 100% 100% no-repeat;
+    background: url("product-content/ui-art/radial-center-medallion.png") center / 100% 100% no-repeat;
     filter: drop-shadow(0 5px 18px rgba(0, 0, 0, 0.92));
     z-index: 4;
   }
@@ -1119,7 +1121,7 @@ export const CROSSROADS_SKIN_CSS = `
   .worlds-map .sheet {
     flex: 1;
     min-height: 0;
-    background: url("ui-art/parchment-bg.png") repeat;
+    background: url("product-content/ui-art/parchment-bg.png") repeat;
     border: 2px solid var(--worlds-accent-border);
     border-radius: 2px;
     box-shadow: inset 0 0 28px rgba(72, 46, 18, 0.36);
@@ -1176,7 +1178,8 @@ export const CROSSROADS_SKIN_CSS = `
     padding: 16px 20px;
     background:
       linear-gradient(180deg, rgba(255, 248, 228, 0.14), rgba(164, 130, 78, 0.12)),
-      url("ui-art/parchment-bg.png") repeat;
+      url("product-content/ui-art/parchment-bg.png") repeat,
+      #dfd1ae;
     color: #24180d;
     text-shadow: none;
     border: 2px solid #7d5f34;
@@ -1263,7 +1266,7 @@ export const CROSSROADS_SKIN_CSS = `
     min-height: 0;
     padding: 18px 22px;
     color: #24180d;
-    background: url("ui-art/parchment-bg.png") repeat;
+    background: url("product-content/ui-art/parchment-bg.png") repeat;
     border: 2px solid #7d5f34;
     box-shadow: inset 0 0 28px rgba(72, 46, 18, 0.34);
     margin: 4px;
@@ -1273,7 +1276,7 @@ export const CROSSROADS_SKIN_CSS = `
   }
   .worlds-journal .pages { display: flex; align-items: center; justify-content: center; gap: 16px; }
   .worlds-journal .at { min-width: 5em; text-align: center; font-family: var(--worlds-font-mono); }
-  .worlds-journal .text { flex: 1; min-height: 5em; resize: none; padding: 8px 10px; font: inherit; color: #24180d; background: url("ui-art/parchment-bg.png") repeat; border: 2px solid #7d5f34; border-radius: 2px; }
+  .worlds-journal .text { flex: 1; min-height: 5em; resize: none; padding: 8px 10px; font: inherit; color: #24180d; background: url("product-content/ui-art/parchment-bg.png") repeat; border: 2px solid #7d5f34; border-radius: 2px; }
   .worlds-journal .letters { display: flex; flex-direction: column; gap: 4px; align-items: center; }
   .worlds-journal .row { display: flex; gap: 4px; }
   .worlds-journal .letter { min-width: 1.2em; padding: 2px 7px; text-align: center; border-width: 2px; }

@@ -240,8 +240,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   // 5. Hotbar, Pack, Equipment & Transfer (wired to custom cursor, compact 48-slot sockets & uniform hotbar)
   const paintPicture = (picture: string): string => {
     if (!picture) return '';
-    const match = /^pictures\/([a-z0-9-]+)\.svg$/i.exec(picture.trim());
-    return match ? `ui-art/items/${match[1]}.png` : picture;
+    const match = /^(?:\/?product-content\/)?pictures\/([a-z0-9-]+)\.svg$/i.exec(picture.trim());
+    return match ? `product-content/ui-art/items/${match[1]}.png` : picture;
   };
   const inferHotbarArt = (text: string, picture: string): string => {
     const painted = paintPicture(picture);
@@ -779,7 +779,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     tabbed.show(facts.packInMenu ? paintedPack : null, facts.notice);
     controls.show(facts.controlsPage);
     commands.show(decorateCommands(facts.commands));
-    if (facts.commands) applyRadialWedgeAttrs(commands.element);
+    if (facts.commands) {
+      applyRadialWedgeAttrs(commands.element);
+      document.defaultView?.requestAnimationFrame?.(() => applyRadialWedgeAttrs(commands.element));
+    }
     filling.show(decorateHotbar(facts.filling));
     compass.show(facts.compass);
     map.show(facts.map);

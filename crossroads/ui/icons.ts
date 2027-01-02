@@ -28,7 +28,7 @@ const RADIAL_MEDALLION_FILES: Readonly<Record<string, string>> = Object.freeze({
 /** Resolves a radial/command icon key to its painted Nano Banana 3 medallion URL. */
 export function radialArtUrl(key: string): string {
   const file = RADIAL_MEDALLION_FILES[key] ?? 'skills';
-  return `ui-art/radial/${file}.png`;
+  return `product-content/ui-art/radial/${file}.png`;
 }
 
 /** Infers the best icon key for a Crossroads radial slice or command hotbar slot from its label text. */
@@ -82,4 +82,4 @@ export const EQUIP_SILHOUETTES = Object.freeze({
 });
 
 /** Sculpted hammered-gold compass rose cradling a glowing frontier lantern (256x256 RGBA PNG). */
-export const CROSSROADS_EMBLEM_URL = 'ui-art/title-crest.png';
+export const CROSSROADS_EMBLEM_URL = 'product-content/ui-art/title-crest.png';
