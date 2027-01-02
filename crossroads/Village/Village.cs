@@ -1279,10 +1279,12 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             ("strike", "player" or "guard" or "raider") => Sword,
             ("strike", "robber") => Cudgel,
             ("strike", "outlaw") => Knife,
-            ("strike", _) => packs.Has(actor.Get<Container>(), "hammer") ? Hammer : Fists,
+            ("strike", _) => HasHammer(actor) ? Hammer : Fists,
             _ => null,
         };
     }
+
+    internal bool HasHammer(Actor actor) => actor.TryGet(out Container? pack) && packs.Has(pack, "hammer");
 
     public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
     {

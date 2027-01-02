@@ -218,4 +218,44 @@ public sealed class TownPeopleTests
         for (int i = 0; i < 200; i++) game.Step();
         Assert.InRange((GC.GetAllocatedBytesForCurrentThread() - before) / 200, 0, 64);
     });
+
+    [Fact]
+    public void Actors_placed_after_a_time_jump_never_land_atop_small_props() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        // Jump across every part of the day and confirm no villager lands on a bean bed, straw pile, chopping block, stool, bench, bed, or crate.
+        foreach (double hour in (double[])[7, 9, 10, 12.2, 14, 18, 23])
+        {
+            game.Life.PassTo(hour);
+            game.Step(.5);
+            foreach (ActorId who in game.Life.People)
+            {
+                Vector3 feet = game.Of(who).Feet;
+                Assert.True(game.Life.IsClearOfSmallProps(feet), $"{game.Life.NameOf(who)} landed on a small prop at {feet} after jumping to {hour:0.#}.");
+            }
+        }
+
+        // Explicitly request placement directly atop small props (bean bed, chopping block, barn straw, lying crate) via Room:
+        // every one must snap onto clear walkable floor, never atop the prop.
+        game.Life.PassTo(10);
+        game.Step(.5);
+        ActorId someone = game.Life.People[0];
+        LaidTown town = game.Life.Laid!;
+        LaidHouse barn = town.Houses.Single(h => h.Kind == "barn");
+        Spot crateSpot = game.Life.Lies("beans -20", 0)!.Value;
+        Vector3[] propTops =
+        [
+            new(29f, .25f, -3f),                    // bean bed (0.25 m tall)
+            new(-20f, .25f, 24f),                   // bean bed (0.25 m tall)
+            barn.At(new(0f, .30f, -.5f)),           // barn straw pile (0.30 m tall)
+            crateSpot.Feet with { Y = .30f },       // lying crate (0.30 m tall)
+        ];
+        foreach (Vector3 propTop in propTops)
+        {
+            Assert.False(game.Life.IsClearOfSmallProps(propTop), $"Expected {propTop} to be detected as a small prop.");
+            Spot? placed = game.Life.Room(someone, new Spot(town.Name, propTop, 0), TownLife.Person);
+            Assert.NotNull(placed);
+            Assert.True(game.Life.IsClearOfSmallProps(placed!.Value.Feet), $"Room placed actor onto small prop at {placed.Value.Feet} from {propTop}.");
+            Assert.True(placed.Value.Feet.Y <= town.Middle.Y + HouseKind.Floor + .05f, $"Expected actor on floor, got Y={placed.Value.Feet.Y:F3} from {propTop}.");
+        }
+    });
 }

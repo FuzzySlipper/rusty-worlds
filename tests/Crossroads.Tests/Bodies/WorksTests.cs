@@ -198,9 +198,11 @@ public sealed class WorksTests(ITestOutputHelper says)
             Station station = Station.Of(place)!;
             Tool tool = station.Tools[0];
             bool chops = place == "wood 1", failed = false;
-            // What stands there: the log on its block, or the log on the trestle with the saw's cut in it.
+            // What stands there: the dynamic log on its chopping block, or the log on the trestle with the saw's cut in it.
             Box[] stands = [.. station.StandsAt(default, 0)];
-            Box wood = chops ? stands[1] : stands[2];
+            Span<(Box Box, Quaternion Turn)> chopLog = stackalloc (Box, Quaternion)[2];
+            Station.WriteChopLog(default, 0, 0f, chopLog);
+            Box wood = chops ? chopLog[0].Box : stands[2];
             float top = chops ? wood.Centre.Y + wood.Size.Y / 2 : stands[0].Centre.Y + stands[0].Size.Y / 2;
             foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
             {
@@ -412,6 +414,7 @@ public sealed class WorksTests(ITestOutputHelper says)
     [InlineData("beside the door")]
     [InlineData("wood 1")]
     [InlineData("wood 2")]
+    [InlineData("beans -20")]
     public void FeetStayWhereTheyAreAtWork(string place)
     {
         using EngineTestHost host = Loaded.Host();
@@ -525,6 +528,26 @@ public sealed class WorksTests(ITestOutputHelper says)
                 return GC.GetAllocatedBytesForCurrentThread() - before;
             });
         });
+    }
+
+    [Fact]
+    public void IronCoolsSmoothlyAndLogSplitsUnderAxe()
+    {
+        // Iron cools monotonically from bright glowing orange (1.0) down to non-shining dark iron (0.0) in 16 cached steps.
+        Color hot = Station.IronColor(1f), warm = Station.IronColor(.5f), cold = Station.IronColor(0f);
+        Assert.True(Station.IronShines(1f));
+        Assert.True(Station.IronShines(.5f));
+        Assert.False(Station.IronShines(0f));
+        Assert.True(hot.R > warm.R && warm.R > cold.R, $"Expected red channel to cool monotonically: hot={hot}, warm={warm}, cold={cold}");
+
+        // Chopping log is 1 whole box before impact and splits into 2 outward-separated tilted halves on strike.
+        Span<(Box Box, Quaternion Turn)> whole = stackalloc (Box, Quaternion)[2];
+        Assert.Equal(1, Station.WriteChopLog(default, 0, 0f, whole));
+        Span<(Box Box, Quaternion Turn)> split = stackalloc (Box, Quaternion)[2];
+        Assert.Equal(2, Station.WriteChopLog(default, 0, 1f, split));
+        Assert.True(split[0].Box.Centre.X < whole[0].Box.Centre.X - .10f);
+        Assert.True(split[1].Box.Centre.X > whole[0].Box.Centre.X + .10f);
+        Assert.NotEqual(split[0].Turn, split[1].Turn);
     }
 
     private static Piece[] Held(Box[] tool, MotionBankHandFrame handFrame, Transform hand) => [.. tool.Select(part =>

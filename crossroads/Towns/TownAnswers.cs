@@ -144,7 +144,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
             new(Home, one => IsGuard(one) || IsPast(one) ? 0 : 3 * (1 - Bold(one.Who)), one => life.Folk.VisitorOf(one.Who) is null ? new(Home, Ends.On(one.At + StaysIn)) { InTown = new(life.Laid!.Name, AtHome(one.Who)) }
                 : new("runs from the village", Ends.On(one.At + StaysIn)) { Where = Whereabouts.At(life.WayOut) }),
             new(Looks, one => IsGuard(one) || IsPast(one) ? 0 : Hurt(one) is null ? 2 * Bold(one.Who) : .5, one => new("looks about", Ends.On(one.At + LooksFor)) { InTown = new(life.Laid!.Name, [new(Good.Stand, Near: Where(one).Feet)]) }),
-            new(Helps, one => IsGuard(one) || IsPast(one) || Hurt(one) is null ? 0 : 4 * Bold(one.Who), one => new($"sees to {Hurt(one)}", Ends.When($"{Hurt(one)} is up again", one.At + LiesFor)) { Where = Whereabouts.At(one.Doing(Helps) == 0 ? AtTheFeet(Where(one)) : Beside(one)) }) { Takes = 2 },
+            new(Helps, one => IsGuard(one) || IsPast(one) || Hurt(one) is null || !StillDown(one) ? 0 : 4 * Bold(one.Who), one => new($"sees to {Hurt(one)}", Ends.When($"{Hurt(one)} is up again", one.At + LiesFor)) { Where = Whereabouts.At(one.Doing(Helps) == 0 ? AtTheFeet(Where(one)) : Beside(one)) }) { Takes = 2 },
             new(Fetches, one => IsGuard(one) || IsPast(one) || Guard is null || one.Doing(Comes) > 0 ? 0 : Hurt(one) is null ? .3 : 3, one => new(Fetches, Ends.When("the guard knows", one.At + AwayFor)) { Where = Whereabouts.At(PlaceOf(Guard!.Value)) }) { Takes = 1 },
             new(Comes, one => IsGuard(one) && !IsPast(one) ? 1 : 0, one => new(SeesToIt, Ends.On(one.At + SeesTo)) { Where = Whereabouts.At(Beside(one)) }),
             new(LetsBe, one => IsPast(one) ? 1 : IsGuard(one) ? 0 : Hurt(one) is null ? 1 : .2, _ => null),
@@ -608,6 +608,13 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     // Who they are.
 
     private static string? Hurt(Concern one) => one.Learned.Account.Who;
+    private bool StillDown(Concern one)
+    {
+        string matter = one.Learned.Account.Matter;
+        for (int i = shots.Count - 1; i >= 0; i--)
+            if (shots[i].Matter == matter) return Lies(shots[i]);
+        return false;
+    }
     private bool IsGuard(Concern one) => Guard == one.Who;
     private bool IsPast(Concern one) => one.At - one.Learned.Account.At * TownLife.Pace > (IsGuard(one) ? StillThere : Fresh);
     internal double BoldnessOf(ActorId who) => Bold(who);
@@ -772,6 +779,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
                 if (bodily) life.GetsUp(who, Responses.To(shot.Matter, life.Clock.Now).Where(one => one.Response == Helps && SetOut.Of(one.Who, life.Clock.Now)?.What == shot.Matter).Select(one => one.Who));
                 shot.IsOver = true;
                 foreach (Responded one in Responses.To(shot.Matter, life.Clock.Now).Where(one => one.Response == Helps).ToArray()) SetOut.End(one.Who, shot.Matter);
+                foreach (SetOutEntry entry in SetOut.Read().Where(one => one.What == shot.Matter && one.Stay.Does.StartsWith("sees to ", StringComparison.Ordinal) && one.Stay.Does != SeesToIt).ToArray()) SetOut.End(entry.Who, shot.Matter);
             }
         }
         life.Settle([who]);

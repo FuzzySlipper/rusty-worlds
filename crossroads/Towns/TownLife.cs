@@ -176,9 +176,27 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     private Yard[] yards = [];
 
-    /// <summary>What one of them brings another at noon.</summary>
+    /// <summary>What one of them brings another at noon, and what a shopkeeper hands a buyer across the counter in the morning.</summary>
     private readonly Bringing loaf = new(Present.Loaf);
+    private readonly Bringing parcel = new(Present.Parcel, "hands a parcel across the counter", "buys a parcel at the counter", "they have it");
     internal Bringing Loaf => loaf;
+    internal Bringing Parcel => parcel;
+
+    /// <summary>When the afternoon shop-counter handoff runs, in hours of the day.</summary>
+    internal const double CounterFrom = 14.25, CounterUntil = 14.55;
+
+    // Brief over-the-counter handoff animation when the player buys from a keeper behind a counter.
+    private (ActorId Keeper, float Into)? counterGive;
+    private const float CounterGiveSeconds = 2.4f;
+
+    /// <summary>Current forge heat of the smith's iron on the anvil, from 0 (cold dark iron) to 1 (glowing orange).</summary>
+    private float anvilHeat;
+    internal float AnvilHeat => anvilHeat;
+
+    /// <summary>A small prop box (bean bed, chopping block, straw pile, stool, bench, bed, table, counter) that actors must not be placed atop after a time jump.</summary>
+    private readonly record struct SmallProp(Vector3 Centre, Vector3 HalfSize, float Cos, float Sin, float BottomY, float TopY);
+    private SmallProp[] smallProps = [];
+    private (string? Town, int Ruins) smallPropsOf;
 
     private readonly BoxWorld world;
     private readonly WalkGround ground;
@@ -232,7 +250,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         if (saved is not null) happenings.Restore(saved.Happened, saved.Happenings);
         Player = Ledger.Know(ActorOrigin.Named("player"));
         people = [.. names.Select((name, i) => new Villager(Ledger.Know(ActorOrigin.Named(name)), name, i))];
-        spots = new ClearSpots(atlas, Roster, ground) { Accepts = (_, at) => IsReached(at) };
+        spots = new ClearSpots(atlas, Roster, ground) { Accepts = (_, at) => IsReached(at) && IsClearOfSmallProps(at.Feet) };
         towns = new AllTowns(laid, this, new SpotCheck(Roster, spots, ground)) { OnFoot = Person };
         foreach (TownState town in saved?.Life?.Towns ?? [])
             foreach (BuildingChange house in town.Buildings) if (house.Kind == HouseKind.Ruin) laid.Burn(town.Name, house.Number, true);
@@ -245,7 +263,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Trade = new VillageTrade(this, day, store, things, laid.IsRuin, goods);
         Asking = new TownAsking(this);
         Folk = new TownFolk(this, Answers.Knows);
-        Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut, Folk.Stays, loaf.Of));
+        Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut, Folk.Stays, (who, at) => loaf.Of(who, at) ?? parcel.Of(who, at)));
         Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Due("what the days bring", () => Trade.Bread.Flows.NextAt, at => Trade.Bread.Flows.SettleAt(at)), new Due("what the land brings", () => Trade.Country.NextAt, at => Trade.Country.SettleAt(at)), new Due("what burns down", () => Trade.Gear.Lights.NextAt, at => Trade.Gear.Lights.SettleAt(at, Trade.Contents)), new Due("what is promised", () => Trade.Promised.Promises.NextAt, at => Trade.Promised.Promises.SettleAt(at)), new LooksAgain("what still waits to be done", at => Trade.Bread.Flows.Look(at)), new Steady("whoever is here", stretch =>
         {
             if (stretch.Doing is null) Roster.Lived(stretch.To);
@@ -427,6 +445,11 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         (Laid, built, next, stood, wasNear) = (null, null, null, null, false);
         yards = [];
         loaf.IsNew();
+        parcel.IsNew();
+        counterGive = null;
+        anvilHeat = 0f;
+        smallProps = [];
+        smallPropsOf = default;
     }
 
     /// <summary>Nothing has burnt down, been shut or been opened in a town, and nobody has looked at its spots.</summary>
@@ -621,7 +644,11 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         {
             foreach (Yard yard in yards) (yard.There, yard.By) = (yard.What.Due(Hour), null);
             loaf.Passes();
+            parcel.Passes();
+            counterGive = null;
+            anvilHeat = TownDay.At(Clock.Now).Part == DayPart.Work ? .85f : 0f;
         }
+        RefreshSmallProps();
         foreach (Villager one in people)
         {
             Ask(one);
@@ -631,7 +658,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             one.IsMoved();
             one.Comes = stands is null;
             // Whoever stood at their place is at work there, if there is any. They arrive in the next step, and that says so.
-            if (stands is not null && one.Goal is Spot its && IsAt(stands.At.Feet, its) && !loaf.Wants(one.Who)) one.Works.Put(true);
+            if (stands is not null && one.Goal is Spot its && IsAt(stands.At.Feet, its) && !loaf.Wants(one.Who) && !parcel.Wants(one.Who)) one.Works.Put(true);
             if (stands?.Hauls is HaulsThere hauls && Array.Find(yards, yard => yard.Place == hauls.Place) is Yard hers)
             {
                 (one.Yard, one.Load, one.PutsBy) = (hers, (hauls.Which, hauls.GoesThere), hauls.PutsBy);
@@ -649,7 +676,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     {
         one.Being = Reasons.Now(one.Who, Clock.Now);
         // Where two meet has been looked up already, and how far apart they stand matters. So it does for whoever pulls another up, if there is room for them.
-        Spot? goal = one.Being?.Stay.Where?.Spot is Spot set ? loaf.Wants(one.Who) ? set : grid?.StandIn(set.Feet, new(2, 1), at => grid.Joined(at, entrance, MostVisited)) is Vector3 free && !(Answers.StandsAtTheFeet(set) && Vector3.Distance(free, set.Feet) < Cell) ? set with { Feet = free } : set : one.Being?.Seat is null ? null : Town!.SpotOf(one.Who);
+        Spot? goal = one.Being?.Stay.Where?.Spot is Spot set ? loaf.Wants(one.Who) || parcel.Wants(one.Who) ? set : grid?.StandIn(set.Feet, new(2, 1), at => grid.Joined(at, entrance, MostVisited) && IsClearOfSmallProps(at)) is Vector3 free && !(Answers.StandsAtTheFeet(set) && Vector3.Distance(free, set.Feet) < Cell) ? set with { Feet = free } : set : one.Being?.Seat is null ? null : Town!.SpotOf(one.Who);
         if (goal == one.Goal) return;
         (one.Goal, one.IsThere, one.Rest, one.Company) = (goal, false, null, null);
         Talk.Stands(one.Who, there: false);
@@ -664,6 +691,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         }
         playerAt = playerFeet;
         BringsTheLoaf(seconds, playerFeet);
+        TradesAcrossCounter(seconds, playerFeet);
+        StepCounterGive(seconds);
+        StepAnvilHeat(seconds);
         about.Clear();
         foreach (ActorId who in Roster.Awake) about.Add(Roster.WalkerOf(who));
         foreach (Villager one in people)
@@ -673,7 +703,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             if (IsGettingUp(one, seconds)) continue;
             Walker walker = Roster.WalkerOf(one.Who);
             // Whose hand is out for something stands and looks there.
-            if (loaf.IsBusy(one.Who) && one.Goal is Spot meets)
+            if ((loaf.IsBusy(one.Who) || parcel.IsBusy(one.Who)) && one.Goal is Spot meets)
             {
                 Turn(one, walker, meets.Yaw, TurnsBack * seconds);
                 continue;
@@ -792,8 +822,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         if (one.Hauls.Stage == Hauls.Nothing) one.Yard = null;
         else if (one.Yard is null)
         {
-            // They are on their way again, and at their place no more.
+            // They are on their way again, and at their place (or tending station) no more.
             (one.Yard, one.IsThere, one.Rest, one.Company, one.Comes) = (yard, false, null, null, false);
+            (one.Station, one.Works) = (null, default);
             Talk.Stands(one.Who, there: false);
         }
         // It lies where it was until they have it, and where they have put it from when they let go.
@@ -865,6 +896,185 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         }
     }
 
+    /// <summary>Starts a brief over-the-counter handoff animation on a keeper when the player buys from them.</summary>
+    internal void HandsAcrossCounter(ActorId keeper)
+    {
+        if (!isHere || !Answers.IsUp(keeper)) return;
+        counterGive = (keeper, 0f);
+    }
+
+    /// <summary>For tests: whether <paramref name="who"/> is currently reaching across a counter to hand an item over.</summary>
+    internal bool IsHandingAcrossCounter(ActorId who) =>
+        counterGive is var (keeper, _) && keeper == who || parcel.IsBusy(who);
+
+    private void StepCounterGive(float seconds)
+    {
+        if (counterGive is not var (keeper, into)) return;
+        if (!Answers.IsUp(keeper) || Roster.PresenceOf(keeper) != Presence.Awake)
+        {
+            counterGive = null;
+            return;
+        }
+        into += seconds / CounterGiveSeconds;
+        counterGive = into >= 1f ? null : (keeper, into);
+    }
+
+    /// <summary>
+    /// Mid-morning over-the-counter handoff in the shop: a villager walks up to the customer side of the counter,
+    /// the shopkeeper behind the counter hands a wrapped parcel across the counter top, and the buyer carries it away.
+    /// </summary>
+    private void TradesAcrossCounter(float seconds, Vector3 playerFeet)
+    {
+        if (Hour < CounterFrom && parcel.Stage != Brings.Waits) parcel.IsNew();
+        if (parcel.Stage == Brings.Waits)
+        {
+            if (Hour is < CounterFrom or >= CounterUntil || FindsShopCounterTrade() is not var (seller, buyer, sellerSpot, buyerSpot)) return;
+            parcel.BeginsOverCounter(seller.Who, buyer.Who, sellerSpot, buyerSpot);
+            Settle([seller.Who, buyer.Who]);
+            return;
+        }
+        if (Of(parcel.Giver) is not Villager giver || Of(parcel.Taker) is not Villager taker) return;
+        Villager? has = parcel.Has == giver.Who ? giver : parcel.Has == taker.Who ? taker : null;
+        if (has is not null && !Answers.IsUp(has.Who)) parcel.Falls(new(Laid!.Name, Roster.StandingOf(has.Who).Feet, Roster.StandingOf(has.Who).Yaw));
+        bool doneCarrying = parcel.Has == taker.Who && taker.IsThere && !parcel.Wants(taker.Who);
+        if (parcel.Step(About(giver, parcel.Meet.Giver), About(taker, parcel.Meet.Taker), doneCarrying, seconds)) Settle([giver.Who, taker.Who]);
+
+        (bool, bool, bool) About(Villager one, in Spot at)
+        {
+            if (Roster.PresenceOf(one.Who) != Presence.Awake) return default;
+            Walker walker = Roster.WalkerOf(one.Who);
+            return (Answers.IsUp(one.Who) && !Answers.HasSetOut(one.Who), !one.Works.IsAt && !one.Sits.IsAt && one.Goal is Spot goal && IsAt(walker, goal) && Vector3.Distance(goal.Feet, at.Feet) < .3f && MathF.Abs(MathF.IEEERemainder(goal.Yaw - walker.Yaw, MathF.Tau)) <= .05f,
+                one.TalksUntil > Clock.Played && Vector3.Distance(playerFeet, walker.Feet) <= Hears);
+        }
+    }
+
+    /// <summary>Finds the standing shopkeeper behind the shop counter and a villager buyer to meet on the front side of the counter.</summary>
+    private (Villager Seller, Villager Buyer, Spot SellerSpot, Spot BuyerSpot)? FindsShopCounterTrade()
+    {
+        if (grid is not { Usable: true } || Laid is not LaidTown town) return null;
+        LaidHouse? shop = null;
+        foreach (LaidHouse house in town.Houses)
+            if (house.Kind is "shop" or "corner shop" && !laid.IsRuin(town.Name, house.Number)) { shop = house; break; }
+        if (shop is null) return null;
+        TownSpot? counterSpot = laid.Spots(town.Name, shop.Number)?.FirstOrDefault(spot => spot.Name == "counter");
+        if (counterSpot is null || VillageTrade.CounterOf(HouseKind.Of(shop.Kind), VillageTrade.Counter) is not Part counterPart) return null;
+
+        Villager? seller = null;
+        foreach (Villager one in people)
+            if (day.PostOf(one.Who) == shop.Number && Answers.IsUp(one.Who) && !Answers.HasSetOut(one.Who) && Roster.PresenceOf(one.Who) == Presence.Awake) { seller = one; break; }
+        if (seller is null) return null;
+
+        // Pick the nearest non-hauling villager without a stationary tool station (e.g. beans 29 or barn) to walk in and buy across the counter.
+        Villager? buyer = null;
+        float bestDist = float.PositiveInfinity;
+        foreach (Villager one in people)
+        {
+            if (one == seller || !Answers.IsUp(one.Who) || Answers.HasSetOut(one.Who) || Roster.PresenceOf(one.Who) != Presence.Awake || one.Yard is not null) continue;
+            string? spotName = Town?.NameOf(one.Who);
+            if (Haulage.Of(spotName) is not null) continue;
+            bool eligible = spotName is not null && (spotName.StartsWith("beans", StringComparison.Ordinal) || spotName.StartsWith("floor", StringComparison.Ordinal));
+            if (!eligible) continue;
+            float d = Vector3.Distance(Roster.StandingOf(one.Who).Feet, shop.Foot);
+            if (d < bestDist) (bestDist, buyer) = (d, one);
+        }
+        if (buyer is null) return null;
+
+        Vector3 ahead = Facing.Forward(counterSpot.At.Yaw);
+        Vector3 counterMid = shop.At(counterPart.Middle) with { Y = counterSpot.At.Feet.Y };
+        float halfApart = parcel.What.Gift.Apart * .5f;
+        Spot sellerAt = new(town.Name, counterMid - ahead * halfApart, counterSpot.At.Yaw);
+        Spot buyerAt = new(town.Name, counterMid + ahead * halfApart, LaidTown.Turned(counterSpot.At.Yaw, 180));
+        if (!IsReached(buyerAt)) return null;
+        return (seller, buyer, sellerAt, buyerAt);
+    }
+
+    /// <summary>Warms the smith's iron while hammering at the anvil and cools it smoothly whenever idle, paused, or unattended.</summary>
+    private void StepAnvilHeat(float seconds)
+    {
+        bool hammering = false;
+        for (int i = 0; i < people.Count; i++)
+        {
+            Villager one = people[i];
+            if (one.Station is { IsAnvil: true } && one.Works is { Stage: Settles.In, Pauses: false } && (Move)one.Works.Does == Move.Hammers && Roster.PresenceOf(one.Who) == Presence.Awake)
+            {
+                hammering = true;
+                break;
+            }
+        }
+        anvilHeat = hammering
+            ? MathF.Min(1f, anvilHeat + seconds * .45f)
+            : MathF.Max(0f, anvilHeat - seconds * .08f);
+    }
+
+    /// <summary>For tests: how far split the log on <paramref name="who"/>'s chopping block is (0 = whole, 1 = split halves).</summary>
+    internal float ChopSplitOf(ActorId who) => Of(who) is { Station.IsChopping: true } one ? Station.ChopSplitOf(one.Works) : 0f;
+
+    /// <summary>Rebuilds the cached list of small props in the active town when the town or its burnt houses change.</summary>
+    private void RefreshSmallProps()
+    {
+        if (Laid is not LaidTown town) { smallProps = []; smallPropsOf = default; return; }
+        int ruins = 0;
+        foreach (LaidHouse house in town.Houses) if (laid.IsRuin(town.Name, house.Number)) ruins++;
+        if (smallPropsOf == (town.Name, ruins)) return;
+        smallPropsOf = (town.Name, ruins);
+
+        List<SmallProp> props = [];
+        foreach (LaidHouse house in town.Houses)
+        {
+            if (laid.IsRuin(town.Name, house.Number)) continue;
+            HouseKind kind = HouseKind.Of(house.Kind);
+            foreach (Part part in kind.Parts) AddIfSmallProp(house.Box(part), house.Foot.Y + HouseKind.Floor);
+            foreach (Place place in kind.Places)
+            {
+                if (place.Rest is not { How: Posture.Sits } rest) continue;
+                AddIfSmallProp(house.Box(new(rest.At - Vector3.UnitY * (HouseKind.Seat / 2), new(.42f, HouseKind.Seat, .42f), default)), house.Foot.Y + HouseKind.Floor);
+            }
+        }
+        foreach (Box box in town.Outside)
+            AddIfSmallProp(box, box.Centre.Y - box.Size.Y / 2 < town.Middle.Y - .05f ? float.PositiveInfinity : town.Middle.Y);
+        smallProps = [.. props];
+
+        void AddIfSmallProp(in Box box, float floorY)
+        {
+            if (box.Size.Y is < .22f or > 1.25f || box.Size.X > 3.3f || box.Size.Z > 3.3f) return;
+            float bottom = box.Centre.Y - box.Size.Y * .5f, top = box.Centre.Y + box.Size.Y * .5f;
+            if (bottom < floorY - .06f || top - floorY < .20f) return;
+            (float sin, float cos) = MathF.SinCos(box.Turned);
+            props.Add(new SmallProp(box.Centre, box.Size * .5f, cos, sin, bottom, top));
+        }
+    }
+
+    /// <summary>True when <paramref name="feet"/> is not perched atop or inside a small prop (bean bed, straw pile, chopping block, stool, bench, bed, or lying crate).</summary>
+    internal bool IsClearOfSmallProps(Vector3 feet)
+    {
+        RefreshSmallProps();
+        for (int i = 0; i < smallProps.Length; i++)
+        {
+            SmallProp p = smallProps[i];
+            float dx = feet.X - p.Centre.X, dz = feet.Z - p.Centre.Z;
+            float lx = dx * p.Cos - dz * p.Sin, lz = dx * p.Sin + dz * p.Cos;
+            bool overFootprint = MathF.Abs(lx) < p.HalfSize.X + .05f && MathF.Abs(lz) < p.HalfSize.Z + .05f;
+            if (overFootprint && feet.Y > p.BottomY + .12f && feet.Y <= p.TopY + .25f) return false;
+            bool insideFootprint = MathF.Abs(lx) < p.HalfSize.X && MathF.Abs(lz) < p.HalfSize.Z;
+            if (insideFootprint && feet.Y >= p.BottomY - .15f && feet.Y <= p.TopY + .15f) return false;
+        }
+        for (int y = 0; y < yards.Length; y++)
+        {
+            Yard yard = yards[y];
+            float hx = yard.What.Size.X * .5f + .10f, hz = yard.What.Size.Z * .5f + .10f;
+            for (int i = 0; i < yard.What.Many; i++)
+            {
+                if (Lies(yard, i) is not Spot crate) continue;
+                float dx = feet.X - crate.Feet.X, dz = feet.Z - crate.Feet.Z;
+                if (MathF.Abs(feet.Y - crate.Feet.Y) > .6f) continue;
+                (float sin, float cos) = MathF.SinCos(crate.Yaw);
+                float lx = dx * cos - dz * sin, lz = dx * sin + dz * cos;
+                if (MathF.Abs(lx) < hx && MathF.Abs(lz) < hz) return false;
+            }
+        }
+        return true;
+    }
+
     private static bool IsAt(in Walker walker, in Spot spot) => IsAt(walker.Feet, spot);
     private static bool IsAt(Vector3 feet, in Spot spot) => Vector2.Distance(new(spot.Feet.X, spot.Feet.Z), new(feet.X, feet.Z)) < .02f;
 
@@ -919,8 +1129,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         // Whoever has turned round to somebody has to turn back before they can go on, and also before they put down what they have in their hands.
         bool isAway = station.HasTheirHandsFull && one.Works is { Stage: Settles.In, Pauses: true } && MathF.Abs(MathF.IEEERemainder(one.WorksAt.Yaw - walker.Yaw, MathF.Tau)) > .05f;
         if (isAway && !one.IsThere && !talks) Turn(one, walker, one.WorksAt.Yaw, TurnsBack * seconds);
-        one.Works.Step(station.Work, one.IsThere && !loaf.Wants(one.Who) || isAway, turned && !talks, talks || !turned, one.Who.Value, seconds);
-        if ((!one.IsThere || loaf.Wants(one.Who)) && !one.Works.IsAt) one.Station = null;
+        one.Works.Step(station.Work, one.IsThere && !loaf.Wants(one.Who) && !parcel.Wants(one.Who) || isAway, turned && !talks, talks || !turned || counterGive is { } cg && cg.Keeper == one.Who, one.Who.Value, seconds);
+        if ((!one.IsThere || loaf.Wants(one.Who) || parcel.Wants(one.Who)) && !one.Works.IsAt) one.Station = null;
     }
 
     private void Arrive(Villager one)
@@ -1084,7 +1294,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             if (one.Yard != yard || one.Load.Which != which) continue;
             if (one.Hauls.Has(yard.What.Load)) return null;
             // From when it is let go of it lies where it was brought.
-            if (one.Hauls.Stage != Hauls.PutsDown) continue;
+            if (one.Hauls.Stage != Hauls.PutsDown || Roster.PresenceOf(one.Who) == Presence.Away) continue;
             Standing at = Roster.StandingOf(one.Who);
             return one.PutsBy ? Haulage.PutBy(new(Laid!.Name, at.Feet, at.Yaw)) : Haulage.Lies(yard.At, which, one.Load.GoesThere);
         }
@@ -1113,8 +1323,10 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Talk.Draw(world, 90);
         ShowManners();
         if (Bodied && Bodies is Bodies idle) ShowWhatLiesAtWork(idle);
+        ShowChoppingLogs();
         ShowWhatIsToBeCarried();
         ShowTheLoaf();
+        ShowTheParcel();
         foreach (Villager one in people)
         {
             if (Roster.PresenceOf(one.Who) == Presence.Away) continue;
@@ -1193,7 +1405,33 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             first += Station.Most;
             bool isTaken = Vector3.DistanceSquared(at.Feet, playerAt) > Seen * Seen;
             foreach (Villager one in people) isTaken |= one.Works.IsAt && Vector3.DistanceSquared(one.WorksAt.Feet, at.Feet) < .01f && Roster.PresenceOf(one.Who) != Presence.Away;
-            if (!isTaken) all.Lies(first, station, at.Feet + Facing.Forward(at.Yaw) * station.Closer, at.Yaw);
+            if (!isTaken) all.Lies(first, station, at.Feet + Facing.Forward(at.Yaw) * station.Closer, at.Yaw, station.IsAnvil ? anvilHeat : 0f);
+        }
+    }
+
+    // Dynamic logs on chopping blocks so each downward axe blow splits the log into two outward-leaning halves.
+    private const ulong FirstChopLog = 1_300_000;
+
+    private void ShowChoppingLogs()
+    {
+        ulong id = FirstChopLog;
+        Span<(Box Box, Quaternion Turn)> parts = stackalloc (Box, Quaternion)[2];
+        foreach ((Station station, Spot at) in WorkplacesHere())
+        {
+            if (!station.IsChopping) continue;
+            float split = 0f;
+            for (int i = 0; i < people.Count; i++)
+            {
+                Villager one = people[i];
+                if (one.Works.IsAt && one.Station is { IsChopping: true } && Vector3.DistanceSquared(one.WorksAt.Feet, at.Feet) < .01f && Roster.PresenceOf(one.Who) != Presence.Away)
+                {
+                    split = Station.ChopSplitOf(one.Works);
+                    break;
+                }
+            }
+            int count = Station.WriteChopLog(at.Feet + Facing.Forward(at.Yaw) * station.Closer, at.Yaw, split, parts);
+            for (int p = 0; p < count; p++) world.Draw(id++, parts[p].Box, parts[p].Turn);
+            id += (ulong)(2 - count);
         }
     }
 
@@ -1243,7 +1481,21 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     }
 
     // The number under which it is drawn.
-    private const ulong AsLoaf = 1_900_000;
+    private const ulong AsLoaf = 1_900_000, AsParcel = 1_900_010, AsCounterGive = 1_900_020, FirstBedProp = 1_910_000;
+
+    /// <summary>The parcel handed across the shop counter, when drawn without real bodies or dropped.</summary>
+    private void ShowTheParcel()
+    {
+        if (parcel.Has is ActorId who)
+        {
+            if (Bodied && Bodies is not null || Of(who) is null) return;
+            Standing at = Roster.StandingOf(who);
+            world.Draw(AsParcel, parcel.What.Part with { Centre = at.Feet + Vector3.UnitY * 1.1f + Facing.Forward(at.Yaw) * .35f }, at.Yaw);
+            return;
+        }
+        if (parcel.Fell is Spot fell)
+            world.Draw(AsParcel, parcel.What.Part with { Centre = fell.Feet + Vector3.UnitY * (parcel.What.Size.Y / 2) }, fell.Yaw);
+    }
 
     /// <summary>The loaf that is brought to somebody at noon, on the counter where it lies from the morning on, and before whoever has it if they have no body.</summary>
     private void ShowTheLoaf()
@@ -1278,11 +1530,27 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     private bool ShowOnTheirFeetOrSeat(Bodies all, ulong id, Villager one, in Standing at, double now)
     {
-        if (loaf.By(one.Who) is not Handles handles) return ShowAsTheyAre(all, id, one, at, now);
-        // Whoever reaches for it does nothing else. With it in their hand they walk, stand and sit like anybody.
-        if (handles.Does is Move does ? !all.Show(id, one.Name, does, at.Feet, at.Yaw, now, null, 0, handles.Into) : !ShowAsTheyAre(all, id, one, at, now)) return false;
-        all.Handles(AsLoaf, id, loaf.What, handles);
-        return true;
+        if (loaf.By(one.Who) is Handles loafHandles)
+        {
+            if (loafHandles.Does is Move does ? !all.Show(id, one.Name, does, at.Feet, at.Yaw, now, null, 0, loafHandles.Into) : !ShowAsTheyAre(all, id, one, at, now)) return false;
+            all.Handles(AsLoaf, id, loaf.What, loafHandles);
+            return true;
+        }
+        if (parcel.By(one.Who) is Handles parcelHandles)
+        {
+            if (parcelHandles.Does is Move does ? !all.Show(id, one.Name, does, at.Feet, at.Yaw, now, null, 0, parcelHandles.Into) : !ShowAsTheyAre(all, id, one, at, now)) return false;
+            all.Handles(AsParcel, id, parcel.What, parcelHandles);
+            return true;
+        }
+        if (counterGive is var (keeper, into) && keeper == one.Who)
+        {
+            Vector3 feet = one.Station is Station st ? st.Feet(one.Works, at.Feet, one.WorksAt.Yaw) : at.Feet;
+            float yaw = one.Station is not null ? one.WorksAt.Yaw : at.Yaw;
+            if (!all.Show(id, one.Name, Move.Gives, feet, yaw, now, null, 0, into)) return false;
+            all.Handles(AsCounterGive, id, Present.Parcel, new Handles(Move.Gives, into, Has: into < .55f));
+            return true;
+        }
+        return ShowAsTheyAre(all, id, one, at, now);
     }
 
     private bool ShowAsTheyAre(Bodies all, ulong id, Villager one, in Standing at, double now)
@@ -1313,7 +1581,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         {
             (Move Does, float Into)? shows = station.Shows(one.Works);
             if (!all.Show(id, one.Name, shows?.Does ?? does, station.Feet(one.Works, at.Feet, one.WorksAt.Yaw), at.Yaw, now, shows is null ? looks : null, 0, shows?.Into)) return false;
-            all.Works(20_000 + id * 2 * Station.Most, id, station, one.Works, one.WorksAt.Feet + Facing.Forward(one.WorksAt.Yaw) * station.Closer, one.WorksAt.Yaw);
+            all.Works(20_000 + id * 2 * Station.Most, id, station, one.Works, one.WorksAt.Feet + Facing.Forward(one.WorksAt.Yaw) * station.Closer, one.WorksAt.Yaw, station.IsAnvil ? anvilHeat : 1f);
             return true;
         }
         if (one.Yard is Yard yard)
@@ -1326,9 +1594,87 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             return true;
         }
         if (one.Seat is not Rest seat) return all.Show(id, one.Name, does, at.Feet, at.Yaw, now, looks, one.IsThere ? 0 : talks || one.Goal is not Spot goal ? null : Vector2.Distance(new(goal.Feet.X, goal.Feet.Z), new(at.Feet.X, at.Feet.Z)));
-        if (seat.How == Posture.Lies) return all.Show(id, one.Name, new Bedded(seat.At, seat.Yaw, one.Sits), at.Feet, now);
+        if (seat.How == Posture.Lies)
+        {
+            bool shown = all.Show(id, one.Name, new Bedded(seat.At, seat.Yaw, one.Sits), at.Feet, now);
+            if (shown) DrawBedBlanketAndBoots(one.Number, seat, one.Sits, at.Feet);
+            return shown;
+        }
         if (talks) looks = Facing.Yaw(playerAt - seat.At, seat.Yaw);
         return all.Show(id, one.Name, new Seated(seat.At, seat.Yaw, one.Sits), at.Feet, now, looks, does is Move.Idle ? Move.Sit : does);
+    }
+
+    private static readonly Color[] BlanketColors =
+    [
+        Color.FromSrgb(.30f, .40f, .52f),
+        Color.FromSrgb(.56f, .28f, .25f),
+        Color.FromSrgb(.34f, .46f, .33f),
+        Color.FromSrgb(.58f, .46f, .28f),
+    ];
+    private static readonly Color PillowLinen = Color.FromSrgb(.88f, .85f, .78f), CuffLinen = Color.FromSrgb(.84f, .80f, .72f), BootLeather = Color.FromSrgb(.26f, .17f, .11f);
+
+    /// <summary>
+    /// Draws a lightweight draped bed blanket (covering legs and feet cleanly without duplicating merged body GLBs),
+    /// pillow, and neatly set bedside boots on the entry side of the bed while a villager sleeps. Allocates 0 bytes.
+    /// </summary>
+    private void DrawBedBlanketAndBoots(int number, in Rest bed, in Settled sits, Vector3 entryFeet)
+    {
+        ulong propId = FirstBedProp + (ulong)number * 16;
+        Vector3 toFoot = Facing.Forward(bed.Yaw);
+        Vector3 right = new(-toFoot.Z, 0, toFoot.X);
+        Color wool = BlanketColors[Math.Abs(number) % BlanketColors.Length];
+
+        // Pillow at the head of the bed.
+        world.Draw(propId++, new Box(bed.At - toFoot * .74f + Vector3.UnitY * .045f, new(.64f, .09f, .34f), PillowLinen), bed.Yaw);
+
+        float cover = sits.Stage switch
+        {
+            Settles.In => 1f,
+            Settles.GetsIn => SmoothStep((sits.Into - .78f) / .20f),
+            Settles.GetsOut => 1f - SmoothStep((sits.Into - .02f) / .20f),
+            _ => 0f,
+        };
+
+        if (cover <= .01f)
+        {
+            // Folded blanket resting neatly at the foot of the bed while getting in/out.
+            world.Draw(propId++, new Box(bed.At + toFoot * .76f + Vector3.UnitY * .05f, new(1.03f, .10f, .42f), wool), bed.Yaw);
+            return;
+        }
+
+        // Draped wool blanket rising from folded at the foot to full chest-to-foot coverage (clearing knees/feet at Top + 0.28 m).
+        float headEdge = float.Lerp(.55f, -.16f, cover);
+        const float footEdge = .97f;
+        float length = footEdge - headEdge;
+        float midAlong = (headEdge + footEdge) * .5f;
+        float quiltTop = bed.At.Y + float.Lerp(.10f, .30f, cover);
+        const float quiltThick = .055f;
+        float bedFloor = entryFeet.Y;
+        float skirtLow = bed.At.Y - .14f; // hangs 14 cm down the side of the mattress, 2.5 cm outside (zero z-fighting)
+        float skirtHeight = MathF.Max(.06f, quiltTop - skirtLow);
+        float skirtMidY = (quiltTop + skirtLow) * .5f;
+
+        // Top quilt panel
+        world.Draw(propId++, new Box(bed.At + toFoot * midAlong + Vector3.UnitY * (quiltTop - bed.At.Y - quiltThick * .5f), new(1.05f, quiltThick, length), wool), bed.Yaw);
+        // Folded linen turn-down cuff at chest edge
+        world.Draw(propId++, new Box(bed.At + toFoot * (headEdge + .07f) + Vector3.UnitY * (quiltTop - bed.At.Y - .015f), new(1.06f, .065f, .15f), CuffLinen), bed.Yaw);
+        // Left & right side drapes + foot drape (tucking sleeper's legs and shoes completely out of sight with zero clipping)
+        world.Draw(propId++, new Box(bed.At + toFoot * midAlong - right * .525f + Vector3.UnitY * (skirtMidY - bed.At.Y), new(.035f, skirtHeight, length), wool), bed.Yaw);
+        world.Draw(propId++, new Box(bed.At + toFoot * midAlong + right * .525f + Vector3.UnitY * (skirtMidY - bed.At.Y), new(.035f, skirtHeight, length), wool), bed.Yaw);
+        world.Draw(propId++, new Box(bed.At + toFoot * (footEdge + .015f) + Vector3.UnitY * (skirtMidY - bed.At.Y), new(1.07f, skirtHeight, .035f), wool), bed.Yaw);
+
+        // Pair of bedside boots set neatly on the floor on the side the sleeper stepped in from.
+        float sideSign = Vector3.Dot(entryFeet - bed.At, right) >= 0 ? 1f : -1f;
+        Vector3 bootsBase = (bed.At + right * (sideSign * .72f) + toFoot * .22f) with { Y = bedFloor };
+        float bootYaw = bed.Yaw + sideSign * MathF.PI * .5f;
+        for (int b = -1; b <= 1; b += 2)
+        {
+            Vector3 at = bootsBase + toFoot * (b * .085f);
+            world.Draw(propId++, new Box(at + Vector3.UnitY * .04f, new(.095f, .08f, .24f), BootLeather), bootYaw);
+            world.Draw(propId++, new Box(at - Facing.Forward(bootYaw) * .055f + Vector3.UnitY * .115f, new(.09f, .11f, .10f), BootLeather), bootYaw);
+        }
+
+        static float SmoothStep(float x) { x = Math.Clamp(x, 0f, 1f); return x * x * (3f - 2f * x); }
     }
 
     internal string PlaceAt(Vector3 feet) => Laid is LaidTown town && Vector2.Distance(new(feet.X, feet.Z), new(town.Middle.X, town.Middle.Z)) <= town.Radius ? town.Name : Country;

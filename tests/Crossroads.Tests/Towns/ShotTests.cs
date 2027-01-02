@@ -53,6 +53,51 @@ public sealed class ShotTests(ITestOutputHelper output)
         Assert.Empty(answers.SetOut.Read());
     });
 
+    /// <summary>Both helpers return cleanly to their scheduled posts after helping someone up, and nobody chooses to help after the victim is already up.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Both_helpers_return_cleanly_to_their_schedule_after_helping_someone_up(bool helpedByPlayer) => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        TownAnswers answers = game.Life.Answers;
+        Shot shot = ShotAt(game, 10);
+        ActorId hit = shot.Hit!.Value;
+        Assert.Equal(Fate.Down, game.Life.Ledger.FateOf(hit));
+
+        if (helpedByPlayer)
+        {
+            // Help up early, while some villagers have already started helping and others are still deciding or about to hear of the shot.
+            game.Step(10);
+            Assert.NotNull(answers.HelpUp(hit));
+            Assert.Equal(Fate.Alive, game.Life.Ledger.FateOf(hit));
+            // Walk forward 20 game minutes: nobody may start a fresh 6-hour Helps stay for an already-standing victim,
+            // and both helpers (plus the victim) must be back at their scheduled work spots.
+            Hours(game, .45);
+            Assert.DoesNotContain(answers.SetOut.Read(), entry => entry.What == shot.Matter && entry.Stay.Does.StartsWith("sees to ", StringComparison.Ordinal) && entry.Who != answers.Guard);
+        }
+        else
+        {
+            // Wait until both helpers have chosen Helps and are attending the victim on the green.
+            Hours(game, .35);
+            ActorId[] helpers = [.. answers.Responses.To(shot.Matter, game.Life.Clock.Now).Where(one => one.Response == TownAnswers.Helps).Select(one => one.Who)];
+            Assert.Equal(2, helpers.Length);
+            // Wait until the victim gets up naturally (HelpedFor = 1 hour) and give everyone time to walk back to work (still within Work hours, before noon!).
+            Hours(game, 1.0);
+            Assert.Equal(Fate.Alive, game.Life.Ledger.FateOf(hit));
+            Assert.InRange(game.Life.Hour, 11.0, 11.9);
+            foreach (ActorId helper in helpers)
+            {
+                Assert.Null(answers.SetOut.Of(helper, game.Life.Clock.Now));
+                Spot expected = game.Town.SpotOf(helper)!.Value;
+                Assert.True(Vector3.Distance(game.Of(helper).Feet, expected.Feet) < .15f,
+                    $"Helper {game.Life.NameOf(helper)} stayed idling at {game.Of(helper).Feet} instead of returning to {expected.Feet} ({game.Life.Answer(helper)}).");
+            }
+        }
+
+        // Nobody left idling on the green with an unresolved Helps stay.
+        Assert.DoesNotContain(answers.SetOut.Read(), entry => entry.What == shot.Matter && entry.Stay.Does.StartsWith("sees to ", StringComparison.Ordinal) && entry.Who != answers.Guard);
+    });
+
     /// <summary>Whoever helps pulls them up by the hand, and neither goes anywhere before that is done. Without anybody at their feet they get up alone.</summary>
     [Theory]
     [InlineData(false), InlineData(true)]

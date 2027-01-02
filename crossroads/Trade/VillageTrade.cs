@@ -389,7 +389,11 @@ internal sealed class VillageTrade
     {
         // The offers as they went over: they have left the pack by now.
         string gave = bought && offeredAt == shop && offers.Count > 0 ? string.Join(" and ", offers.Select(one => Say(one))) : "";
-        if (bought) Offered(null);
+        if (bought)
+        {
+            Offered(null);
+            if (KeeperOf(shop) is ActorId keeper) life.HandsAcrossCounter(keeper);
+        }
         string words = !bought ? $"You sell {Say(what)} for {TradeGoods.Say(price.Total)}."
             : $"You buy {Say(what)} for {(gave.Length == 0 ? TradeGoods.Say(price.Total) : coins > 0 ? $"{gave} and {TradeGoods.Say((ulong)coins)}" : $"{gave}{(coins < 0 ? $", and get {TradeGoods.Say((ulong)-coins)} back" : "")}")}.";
         Tells("trade", words);

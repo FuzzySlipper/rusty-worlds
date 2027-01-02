@@ -278,11 +278,8 @@ that move, so `Bodies` changes the model itself.
 ## What is missing
 
 - Kneeling has no motion outside the ring. The gunner on the causeway lifts his rammer, but it doesn't come down.
-- Whoever is struck outside the ring doesn't flinch, and what they had in their hand is gone when they fall.
-- Whoever sleeps has their shoes on.
 - Faces blink, talk and sleep, and do nothing else: nobody smiles or frowns yet, though the bodies have shapes for it. In the ring they do nothing at all, and the plainer bodies have no face that could.
-- At work the smith, whoever stands behind a counter, the watchman beside a door and the two at the wood do something. The log never splits, those at the beans only stand there when they carry no crate, a crate that lies there stops nobody, and whoever sells hands nothing across. Whoever eats the loaf only holds it until it is gone. The iron on the anvil glows
-  as long as it lies there.
-- Whoever sleeps lies quite still, without a blanket, and doesn't turn over.
+- Sleepers lie under a draped wool blanket with a pillow and bedside boots set on the floor, covering their legs and shoes cleanly without duplicating the ten merged Parahuman GLBs (near + far body GLBs total ~23.3 MB across 20 files, so barefoot variants would double body mesh storage and GPU memory). Sleepers still lie still without turning over, and during getting-in/getting-out transitions their merged-mesh boots remain part of the body model.
+- At work: the smith's iron cools smoothly from glowing orange to dark iron when paused or unattended, the woodcutter's log splits into two halves under the axe, those at the beans tend the plants between crate carries (`villager.lift_crate` in `packs/village.pack.json` supersedes the older faulty `carry.crate_in` seed), and shopkeepers hand parcels across the counter. A crate that lies on the ground still doesn't block walking routes, and whoever eats the noon loaf only holds it until it is gone.
 - Everybody has the same walk and the same two runs, fitted to their body.
-- Your own hands in the ring are still boxes, and so are all weapons. (`FieldOfWar` soldiers remain on legacy `mpfb-123` until migrated separately.)
+- Swords in the ring and village raids use the forged GLB mesh (and first-person ring hands are animated GLB arms), while non-sword weapons (cudgels, knives, hammers, bows, axes) remain box placeholders. (`FieldOfWar` soldiers remain on legacy `mpfb-123` until migrated separately.)

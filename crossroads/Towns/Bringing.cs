@@ -14,8 +14,19 @@ internal enum Brings { Waits, Fetches, Brings, Goes, Over }
 /// At noon the baker takes a loaf from the counter and brings it to the smith, who comes to meet them and eats it on their seat. It is a reason to be somewhere like any other
 /// (<see cref="Of"/>), and so it ends whenever something more urgent comes up. Then whoever has the loaf keeps it.
 /// </summary>
-internal sealed class Bringing(Present what)
+internal sealed class Bringing
 {
+    internal Bringing(Present what, string givesReason = "brings the smith a loaf", string takesReason = "gets a loaf from the baker", string untilGiven = "the smith has it")
+    {
+        this.what = what;
+        this.givesReason = givesReason;
+        this.takesReason = takesReason;
+        this.untilGiven = untilGiven;
+    }
+
+    private readonly Present what;
+    private readonly string givesReason, takesReason, untilGiven;
+
     /// <summary>When they set out, and until when they still do, in hours of the day.</summary>
     internal const double From = TownDay.NoonFrom, Until = From + .2;
 
@@ -54,6 +65,13 @@ internal sealed class Bringing(Present what)
         (giver, taker, eaten, tried) = (0, 0, 0, 0);
     }
 
+    /// <summary>A keeper behind a counter already has the parcel ready and meets a buyer standing across the counter.</summary>
+    internal void BeginsOverCounter(ActorId from, ActorId to, in Spot fromSpot, in Spot toSpot)
+    {
+        (Stage, Giver, Taker, Lies, Meet, Has, Two, Takes) = (Brings.Brings, from, to, fromSpot, (fromSpot, toSpot), from, default, 0);
+        (giver, taker, eaten, tried) = (0, 0, 0, 0);
+    }
+
     /// <summary>Another day begins, and there is another loaf.</summary>
     internal void IsNew() => (Stage, Has, Two, Takes, Fell) = (Brings.Waits, null, default, 0, null);
 
@@ -65,8 +83,8 @@ internal sealed class Bringing(Present what)
 
     /// <summary>The line of a day for it.</summary>
     internal Stay? Of(ActorId who, double at) => !Wants(who) ? null : who == Giver
-        ? new("brings the smith a loaf", Ends.When("the smith has it", TownDay.At(at).Until)) { Where = Whereabouts.At(Stage == Brings.Fetches ? Lies : Meet.Giver) }
-        : new("gets a loaf from the baker", Ends.When("they have it", TownDay.At(at).Until)) { Where = Whereabouts.At(Meet.Taker) };
+        ? new(givesReason, Ends.When(untilGiven, TownDay.At(at).Until)) { Where = Whereabouts.At(Stage == Brings.Fetches ? Lies : Meet.Giver) }
+        : new(takesReason, Ends.When("they have it", TownDay.At(at).Until)) { Where = Whereabouts.At(Meet.Taker) };
 
     /// <summary>What somebody does with it now, or null for whoever has nothing to do with it.</summary>
     internal Handles? By(ActorId who)
