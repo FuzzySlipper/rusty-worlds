@@ -441,6 +441,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     ask: (data) => context.intents?.claim(TRAVEL_INTENT, { kind: 'product-payload', contract: TRAVEL_CONTRACT, data: { ...data } }),
     opened: (open) => {
       travelOpen = open;
+      document.body.dataset.travelOpen = open ? 'true' : 'false';
       if (open) {
         shown.add('travel');
         context.ui.setInteractionMode('interface');
@@ -457,6 +458,23 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       idleHint: 'Click anywhere on the island or choose a landmark to set out',
     },
   });
+  // Explicit SVG attributes guarantee clean dashed polylines in Servo 0.7.0 (no black default fill).
+  const travelEl = root.querySelector('.worlds-travel');
+  if (travelEl) {
+    for (const poly of Array.from(travelEl.querySelectorAll('.worlds-travel__route-line'))) {
+      poly.setAttribute('fill', 'none');
+      poly.setAttribute('stroke-linecap', 'round');
+      poly.setAttribute('stroke-linejoin', 'round');
+      poly.setAttribute('stroke-width', '5');
+      if (poly.classList.contains('is-active')) {
+        poly.setAttribute('stroke', '#f7d58b');
+        poly.setAttribute('stroke-dasharray', '18 12');
+      } else {
+        poly.setAttribute('stroke', '#98e0ff');
+        poly.setAttribute('stroke-dasharray', '12 12');
+      }
+    }
+  }
 
   const enrichJournal = (facts: JournalFacts | null): JournalFacts | null => {
     if (!facts) return null;

@@ -46,7 +46,7 @@ internal sealed class IslandTravel : ITravelRules, IRangeRules, ISightingRules, 
 
     private const float MinCameraDistance = 95f;
     private const float MaxCameraDistance = 1650f;
-    private const float DefaultCameraDistance = 440f;
+    private const float DefaultCameraDistance = 350f;
     private const float DefaultFovDegrees = 52f;
     private const double BaseSpeedMetresPerHour = 1900.0;
     private const double OverlandHoursPerRealSecond = 1.0 / 60.0; // 1× = 1 game min per real second
@@ -104,7 +104,7 @@ internal sealed class IslandTravel : ITravelRules, IRangeRules, ISightingRules, 
     private TravelEncounterFacts? activeEncounter;
     private string statusMessage = "Click the island or select a landmark to plot a route.";
     private string? lastRefusal;
-    private float cameraYaw = -0.35f;
+    private float cameraYaw = -0.72f;
     private float cameraDistance = DefaultCameraDistance;
     private Vector3 cameraFocus;
     private float aspectRatio = 16f / 9f;
@@ -835,7 +835,7 @@ internal sealed class IslandTravel : ITravelRules, IRangeRules, ISightingRules, 
                     new("trade", "Trade / Resupply", Enabled: true, Hint: "Restock rations & provisions", Tone: "primary"),
                     new("news", "Ask for News", Enabled: true, Hint: "Hear rumours of the roads"),
                     new("step-in", "Step Into World", Enabled: true, Hint: "Drop into 3D beside the wagon"),
-                    new("leave", "Evade / Break Off", Enabled: true, Hint: "Continue on your journey"),
+                    new("leave", "Break Off", Enabled: true, Hint: "Continue on your journey"),
                 ],
                 Speaker: "Aldric the Trader",
                 DistanceLabel: distLabel,
@@ -853,7 +853,7 @@ internal sealed class IslandTravel : ITravelRules, IRangeRules, ISightingRules, 
                 [
                     new("report", "Share Sightings", Enabled: true, Hint: "Locate roaming bandits", Tone: "primary"),
                     new("step-in", "Step Into World", Enabled: true, Hint: "Join the patrol on foot"),
-                    new("leave", "Evade / Break Off", Enabled: true, Hint: "Continue on your journey"),
+                    new("leave", "Break Off", Enabled: true, Hint: "Continue on your journey"),
                 ],
                 Speaker: "Watch Sergeant Maren",
                 DistanceLabel: distLabel,
@@ -871,7 +871,7 @@ internal sealed class IslandTravel : ITravelRules, IRangeRules, ISightingRules, 
                 [
                     new("attack", "Attack / Ambush", Enabled: true, Hint: "Drop into live 3D melee", Tone: "danger"),
                     new("toll", "Pay Toll (2 Rations)", Enabled: rations >= 2, Reason: rations < 2 ? "Need 2 rations" : null),
-                    new("evade", "Evade / Break Off", Enabled: !forced && stamina >= 25, Reason: forced ? "Ambushed!" : stamina < 25 ? "Need 25 stamina" : null),
+                    new("evade", "Break Off", Enabled: !forced && stamina >= 25, Reason: forced ? "Ambushed!" : stamina < 25 ? "Need 25 stamina" : null),
                     new("step-in", "Step Into World", Enabled: true, Hint: "Confront them on foot"),
                 ],
                 Speaker: "Raider Captain",
@@ -1089,36 +1089,36 @@ internal sealed class IslandTravel : ITravelRules, IRangeRules, ISightingRules, 
         Vector3 pos = CurrentWorldPosition;
         float yaw = CurrentHeadingYaw;
         Vector3 fwd = Facing.Forward(yaw);
-        float s = 3.8f;
-        float bob = MathF.Sin(waveTime * 3.8f) * 0.6f;
+        float s = 5.0f;
+        float bob = MathF.Sin(waveTime * 3.8f) * 0.75f;
         ulong id = PlayerDrawBase;
 
-        world.Draw(id++, new Box(pos + Vector3.UnitY * 0.25f, new(2.6f * s, 0.38f, 2.6f * s), Gold), yaw);
+        world.Draw(id++, new Box(pos + Vector3.UnitY * 0.35f, new(2.9f * s, 0.45f, 2.9f * s), Gold) { Shines = true }, yaw);
         world.Draw(id++, new Box(pos + Vector3.UnitY * (0.65f * s), new(0.55f * s, 1.3f * s, 0.42f * s), SkyBlue), yaw);
         world.Draw(id++, new Box(pos + Vector3.UnitY * (1.55f * s), new(0.45f * s, 0.5f * s, 0.45f * s), DarkIron), yaw);
         world.Draw(id++, new Box(pos + Vector3.UnitY * (2.05f * s), new(0.32f * s, 0.32f * s, 0.32f * s), Color.FromSrgb(.86f, .68f, .52f)), yaw);
-        world.Draw(id++, new Box(pos + Vector3.UnitY * (2.5f * s), new(0.18f * s, 5.0f * s, 0.18f * s), DarkIron), yaw);
-        world.Draw(id++, new Box(pos + Vector3.UnitY * (4.1f * s + bob) - fwd * (1.0f * s), new(0.18f * s, 1.4f * s, 2.0f * s), SkyBlue), yaw);
-        world.Draw(id++, new Box(pos + Vector3.UnitY * (5.2f * s), new(0.42f * s, 0.42f * s, 0.42f * s), Gold), yaw);
+        world.Draw(id++, new Box(pos + Vector3.UnitY * (2.6f * s), new(0.20f * s, 5.2f * s, 0.20f * s), DarkIron), yaw);
+        world.Draw(id++, new Box(pos + Vector3.UnitY * (4.3f * s + bob) - fwd * (1.15f * s), new(0.22f * s, 1.6f * s, 2.3f * s), SkyBlue), yaw);
+        world.Draw(id++, new Box(pos + Vector3.UnitY * (5.4f * s), new(0.48f * s, 0.48f * s, 0.48f * s), Gold) { Shines = true }, yaw);
 
-        // Draw golden breadcrumb beacons along the active route so the path reads in 3D space as well as SVG.
+        // Draw gleaming golden breadcrumb beacons along the active route so the path pops in 3D space.
         if (travel.IsActive && travel.Phase is not TravelPhase.Arrived)
         {
             ulong rid = RouteDrawBase;
             IReadOnlyList<RouteLeg> rem = travel.RemainingLegs;
             int drawn = 0;
-            for (int l = 0; l < rem.Count && drawn < 28; l++)
+            for (int l = 0; l < rem.Count && drawn < 36; l++)
             {
                 RouteLeg leg = rem[l];
                 double span = Math.Abs(leg.ToMetres - leg.FromMetres);
-                int count = Math.Clamp((int)(span / 65.0), 1, 14);
-                for (int k = 1; k <= count && drawn < 28; k++)
+                int count = Math.Clamp((int)(span / 38.0), 1, 18);
+                for (int k = 1; k <= count && drawn < 36; k++)
                 {
                     double m = leg.FromMetres + (leg.ToMetres - leg.FromMetres) * (k / (double)count);
                     Vector3 bp = leg.Road.At(m, leg.Direction).Feet;
-                    bp.Y = (float)land.Walks(bp.X, bp.Z).Height + 1.1f;
+                    bp.Y = (float)land.Walks(bp.X, bp.Z).Height + 1.3f;
                     bool isGoal = l == rem.Count - 1 && k == count;
-                    world.Draw(rid++, new Box(bp, isGoal ? new(5.5f, 1.2f, 5.5f) : new(2.2f, 0.7f, 2.2f), isGoal ? Gold : Cream) { Shines = isGoal }, 0);
+                    world.Draw(rid++, new Box(bp, isGoal ? new(7.5f, 1.6f, 7.5f) : new(3.6f, 0.85f, 3.6f), isGoal ? Gold : Cream) { Shines = true }, 0);
                     drawn++;
                 }
             }

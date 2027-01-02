@@ -395,7 +395,7 @@ internal sealed class IslandParties
 
     private static void DrawOverheadToken(BoxWorld world, ref ulong id, IslandParty party, Vector3 pos, float yaw, float bob)
     {
-        float s = 3.6f; // Scaled Mount & Blade figurine so parties read crisply from hundreds of metres up.
+        float s = 5.0f; // Scaled Mount & Blade figurine so parties read crisply from hundreds of metres up.
         Vector3 fwd = Facing.Forward(yaw);
         Vector3 right = new(-fwd.Z, 0, fwd.X);
         Color banner = party.Id == CaravanId ? Cream : party.Id == PatrolId ? Azure : Crimson;
@@ -424,10 +424,10 @@ internal sealed class IslandParties
         }
 
         // Tall fluttering heraldic banner standard.
-        float poleH = 4.6f * s;
-        world.Draw(id++, new Box(pos + Vector3.UnitY * (poleH * 0.5f), new(0.16f * s, poleH, 0.16f * s), WoodDark), yaw);
-        world.Draw(id++, new Box(pos + Vector3.UnitY * (poleH - 0.8f * s + bob) - fwd * (0.9f * s), new(0.18f * s, 1.3f * s, 1.8f * s), banner), yaw);
-        world.Draw(id++, new Box(pos + Vector3.UnitY * (poleH + 0.25f * s), new(0.38f * s, 0.38f * s, 0.38f * s), accent), yaw);
+        float poleH = 5.0f * s;
+        world.Draw(id++, new Box(pos + Vector3.UnitY * (poleH * 0.5f), new(0.18f * s, poleH, 0.18f * s), WoodDark), yaw);
+        world.Draw(id++, new Box(pos + Vector3.UnitY * (poleH - 0.85f * s + bob) - fwd * (1.05f * s), new(0.20f * s, 1.5f * s, 2.2f * s), banner), yaw);
+        world.Draw(id++, new Box(pos + Vector3.UnitY * (poleH + 0.3f * s), new(0.45f * s, 0.45f * s, 0.45f * s), accent), yaw);
     }
 
     private static void DrawMiniFigure(BoxWorld world, ref ulong id, Vector3 pos, float yaw, float s, Color tunic, Color trim)
@@ -487,12 +487,20 @@ internal sealed class IslandParties
             world.Draw(id++, new Box(down + Vector3.Transform(Vector3.UnitY * 0.85f, turn), new(0.26f, 0.28f, 0.26f), Skin), turn);
             return;
         }
+        // Armored torso, shoulder pauldrons, cloak, iron helm & crest.
         world.Draw(id++, new Box(raider.Feet + Vector3.UnitY * 0.42f, new(0.36f, 0.84f, 0.24f), Leather), raider.Yaw);
         world.Draw(id++, new Box(raider.Feet + Vector3.UnitY * 1.12f, new(0.50f, 0.64f, 0.30f), flash), raider.Yaw);
+        world.Draw(id++, new Box(raider.Feet - fwd * 0.18f + Vector3.UnitY * 0.96f, new(0.48f, 0.88f, 0.08f), raider.Index == 0 ? Crimson : WoodDark), raider.Yaw);
+        world.Draw(id++, new Box(raider.Feet - right * 0.30f + Vector3.UnitY * 1.34f, new(0.20f, 0.16f, 0.28f), RaiderIron), raider.Yaw);
+        world.Draw(id++, new Box(raider.Feet + right * 0.30f + Vector3.UnitY * 1.34f, new(0.20f, 0.16f, 0.28f), RaiderIron), raider.Yaw);
         world.Draw(id++, new Box(raider.Feet + Vector3.UnitY * 1.58f, new(0.26f, 0.28f, 0.26f), Skin), raider.Yaw);
-        // Raised blade in right hand + bossed buckler on left arm.
-        world.Draw(id++, new Box(raider.Feet + right * 0.34f + fwd * 0.42f + Vector3.UnitY * 1.18f, new(0.06f, 0.90f, 0.08f), Steel), raider.Yaw);
-        world.Draw(id++, new Box(raider.Feet - right * 0.34f + fwd * 0.24f + Vector3.UnitY * 1.08f, new(0.10f, 0.46f, 0.46f), WoodDark), raider.Yaw);
+        world.Draw(id++, new Box(raider.Feet + Vector3.UnitY * 1.72f, new(0.30f, 0.15f, 0.30f), RaiderIron), raider.Yaw);
+        if (raider.Index == 0)
+            world.Draw(id++, new Box(raider.Feet + Vector3.UnitY * 1.88f, new(0.08f, 0.18f, 0.28f), Crimson), raider.Yaw);
+        // Raised saber in right hand + bossed buckler on left arm.
+        world.Draw(id++, new Box(raider.Feet + right * 0.36f + fwd * 0.42f + Vector3.UnitY * 1.18f, new(0.06f, 0.92f, 0.09f), Steel), raider.Yaw);
+        world.Draw(id++, new Box(raider.Feet - right * 0.36f + fwd * 0.24f + Vector3.UnitY * 1.08f, new(0.10f, 0.48f, 0.48f), WoodDark), raider.Yaw);
+        world.Draw(id++, new Box(raider.Feet - right * 0.42f + fwd * 0.24f + Vector3.UnitY * 1.08f, new(0.06f, 0.14f, 0.14f), Brass), raider.Yaw);
     }
 
     internal IReadOnlyList<IslandPartySave> Save() => [.. parties.Select(p => p.Save())];
