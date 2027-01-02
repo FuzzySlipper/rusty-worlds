@@ -1,11 +1,9 @@
-## Minds 4 — Crossroads Yard & Road Group Combat (#13206)
+## What a game has to change
 
-### Added in Crossroads
-- Added the `yard` scene (`Crossroads.Yard`): four raiders (leader, archer, and two melee raiders) fighting as a coordinated `CombatGroup` in a farmyard with a barn, cart, well, and open/shut gate behind the player.
-  - Demonstrates truthful callouts (`Spotted`, `Flanks`, `Covers`, `FetchesHelp`, `LeaderFell`) with zero omniscience, `GroupTurns` over `MeleeCircle` (with switchable `PreferInFront` from `#13006`), `Pressure` (with `FirstMisses` for the archer's first arrow), smooth `Presses -> Next` handoffs, `LeaderFallPause`, morale contagion (`Courage`), yielding when cornered with the gate shut (`Yields`), and an unseen flanker behind the barn retaining courage until witnessing the leader's fall.
-- Added the `road` scene (`YardScenario.Wolves`, also switchable via `scenario wolves` / `scenario raiders` inside `yard`): three wolves on a dark night road with a companion fighting beside the player.
-  - Demonstrates wolf howl propagation, pack flanking without covering or fetching help, independent `MeleeCircle` and `Pressure` turns for the companion, pack-size-dependent wolf courage breaking when the companion kills one wolf, and animals fleeing to the woodline without yielding.
-- Added the `V` overhead tactical view (`yard-view`, `IScene.OverheadCamera`) displaying each fighter's `GroupPart`, melee circle slot / waiting ring place, companion's independent melee circle, and active turn holder, with full save/restore support (`SceneList.From`).
+- Nothing. Crossroads consumes the published `RustyWorlds v0.1.143-dev` public API unchanged.
 
-### Game migration notes
-- No breaking changes to `RustyWorlds` public APIs (Crossroads consumes the published `RustyWorlds v0.1.143-dev` NuGet package unchanged).
+## What is new
+
+- Added the Crossroads `yard` scene (#13206): four raiders (leader, archer, two melee) in a farmyard with barn, cart, well, and open/shut gate behind the player, coordinating via `CombatGroup`, `GroupTurns`, `MeleeCircle` (`PreferInFront` toggleable for #13006), `Pressure` (`FirstMisses`), `Chooser`, `Courage`, and `Yields`.
+- Added the Crossroads `road` scene (`scenario wolves`): three wolves on a dark night road with a companion holding an independent `MeleeCircle` and `Pressure`, demonstrating howl propagation, pack flanking without cover/help, pack-size morale breaking, and animals fleeing without yielding.
+- Added the `V` overhead tactical view (`yard-view`, `IScene.OverheadCamera`) displaying every fighter's `GroupPart`, melee circle slot / waiting ring place, companion's independent circle, and active turn holder, with full save/restore support.
