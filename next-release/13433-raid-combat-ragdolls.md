@@ -1,3 +1,0 @@
-## What looks, behaves or costs differently
-
-- Crossroads' `raid` and village scenes now attach forged steel arming swords (`first-person/ring-sword.glb`) and melee weapons directly to fighters' `hand_r` joints via `HeldProp` and `PropGrip.FromHandFrame`, sync alternating strike combos (`StrikesRight`, `StrikesAbove`, `Stabs`) via `CombatTiming.Sample`, play interruptible `MotionSequence` hit-connect reactions (`Flinch` / `Stagger`) on struck NPCs, and spawn live `HumanoidRagdoll` physics with directional knockback impulses and `HeldProp.DropFromJoint` grounded weapon drops on lethal blows while keeping steady-state presentation 0 B/frame and pausing `DynamicsWorld` once corpses settle.
