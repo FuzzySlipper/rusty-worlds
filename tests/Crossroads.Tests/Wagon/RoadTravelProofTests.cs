@@ -505,6 +505,42 @@ public sealed class RoadTravelProofTests
         });
     }
 
+    [Theory]
+    [InlineData("travel forward")]
+    [InlineData("route to-store")]
+    public void Starting_wagon_travel_closes_open_search_screen_and_clears_screen_focus(string startCommand)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using Stage stage = new(engine, new Crossroads.Player.PlayerTuning(), "wagon");
+            stage.Play.Waits = true;
+            WagonScene scene = Assert.IsType<WagonScene>(stage.Scene);
+
+            using AgentSession agent = new(stage, options: new AgentSessionOptions
+            {
+                Focus = () => stage.Opened is string open ? FocusState.OnScreen(open) : null,
+            });
+
+            // 1. Walk to the wagon and open its Search screen (replaying wagon-qwen4 steps 1-2).
+            Assert.Equal(RequestOutcome.Completed, agent.Act("go wagon", () => stage.Step(1f / 60f)).Request.Outcome);
+            ActionResult searched = agent.Act("search wagon", () => stage.Step(1f / 60f));
+            Assert.Equal(RequestOutcome.Completed, searched.Request.Outcome);
+            Assert.Equal(InputFocusMode.Screen, searched.Observation.Focus.Mode);
+            Assert.Equal(Crossroads.Scenes.Hands.Looking, stage.Opened);
+            Assert.True(scene.Game.Search?.IsOpen);
+
+            // 2. Starting road travel must close Search immediately so Screen focus never overlaps travelling.
+            ActionResult travelled = agent.Act(startCommand, () => stage.Step(1f / 60f));
+            Assert.Equal(RequestOutcome.Completed, travelled.Request.Outcome);
+            Assert.True(scene.Game.Travel.IsActive);
+            Assert.False(scene.Game.Search?.IsOpen);
+            Assert.Null(stage.Opened);
+            Assert.NotEqual(InputFocusMode.Screen, travelled.Observation.Focus.Mode);
+            Assert.Equal("travelling", travelled.Observation.Holds.HeldBy);
+        });
+    }
+
     private static void WithWagon(Action<IEngineContext, BoxWorld, PlayTime, WagonGame> test, double pace = 1, GateTimes gate = default)
     {
         using EngineTestHost host = EngineTestHost.Create();

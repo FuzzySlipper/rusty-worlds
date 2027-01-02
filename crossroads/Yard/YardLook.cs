@@ -169,6 +169,10 @@ internal sealed class YardLook(YardFight fight, BoxWorld world, Bodies bodies)
         {
             shown = bodies.Show(bodyId, f.Spec.Cast, new Fighting(Move.Shies), f.Feet, f.Yaw, now);
         }
+        else if (f.Bout == YardBout.Free)
+        {
+            shown = bodies.Show(bodyId, f.Spec.Cast, Move.Stand, f.Feet, f.Yaw, now);
+        }
         else
         {
             shown = bodies.Show(bodyId, f.Spec.Cast, new Fighting(Move.Ready), f.Feet, f.Yaw, now);

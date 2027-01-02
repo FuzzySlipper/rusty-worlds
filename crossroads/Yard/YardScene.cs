@@ -54,6 +54,7 @@ internal sealed class YardScene : IScene
     private Vector3 looking = -Vector3.UnitZ;
     private Vector3? seenFrom;
     private bool flown;
+    private string? came;
 
     // Shared deep base slab so BoxWorld keeps one SpatialSession alive across all three scenarios and north hill walk-off.
     private static readonly Box[] BaseFloor = [new(new(0, -1.05f, -14f), new(90, 1.0f, 110), new Color(.14f, .16f, .12f, 1)) { IsHidden = true }];
@@ -167,6 +168,9 @@ internal sealed class YardScene : IScene
         Key.Of(Scenes.Keys.Rest, new Asked(RestAction)),
     ];
 
+    public string? CameOf(string action) =>
+        action is ViewAction or PreferFrontAction or TacticalAction or GateAction or AwayAction or ScenarioAction ? came : null;
+
     public void Offer(Actions actions)
     {
         actions.Add(new(Strikes, "Strikes with your sword ahead of you. Yielded foes are spared unless aimed directly at them.", _ => Fight.YouStrike(looking))
@@ -182,7 +186,11 @@ internal sealed class YardScene : IScene
             if (asked.To != "up") Fight.YouGuard(false);
         })
         { On = ActsOn.AChoice, Choices = static () => ["up", "down"], Takes = YourGuard });
-        actions.Add(new(ViewAction, "Switches the overhead view showing each fighter's group part, melee circle place, and active turn.", _ => Overhead = !Overhead) { WhileHeld = true });
+        actions.Add(new(ViewAction, "Switches the overhead view showing each fighter's group part, melee circle place, and active turn.", _ =>
+        {
+            Overhead = !Overhead;
+            came = Overhead ? "Switched to the overhead tactical view." : "Returned to first-person view.";
+        }) { WhileHeld = true });
         actions.Add(new(RestAction, "Lets time pass at once (default 1 minute, or 'rest 60' for an hour) while the yard fight goes on far away.", asked =>
         {
             double minutes = asked.Much ?? 1.0;
@@ -191,26 +199,50 @@ internal sealed class YardScene : IScene
         { Much = new("minutes", 1, 120) });
         actions.Add(new(PreferFrontAction, "Switches MeleeCircle PreferInFront (#13006) on or off.", asked =>
         {
-            bool next = asked.To switch { "on" => true, "off" => false, _ => !Fight.PreferInFront };
+            bool was = Fight.PreferInFront;
+            bool next = asked.To switch { "on" => true, "off" => false, _ => !was };
             Fight.SetPreferInFront(next);
+            came = was == next
+                ? (next ? "PreferInFront melee slots are already on." : "PreferInFront melee slots are already off.")
+                : (next ? "PreferInFront melee slots turned on." : "PreferInFront melee slots turned off.");
         })
         { On = ActsOn.AChoice, Choices = static () => ["on", "off"] });
         actions.Add(new(TacticalAction, "Switches raider group coordination between Adventurous (flank) and Tactical (flank, cover, fetch help).", asked =>
         {
-            bool next = asked.To switch { "on" => true, "off" => false, _ => !Fight.Tactical };
+            bool was = Fight.Tactical;
+            bool next = asked.To switch { "on" => true, "off" => false, _ => !was };
             Fight.SetTactical(next);
+            came = was == next
+                ? (next ? "Raider coordination is already tactical." : "Raider coordination is already adventurous.")
+                : (next ? "Raider coordination switched to tactical." : "Raider coordination switched to adventurous.");
         })
         { On = ActsOn.AChoice, Choices = static () => ["on", "off"] });
         actions.Add(new(GateAction, "Opens or shuts the farmyard gate behind you.", asked =>
         {
-            bool next = asked.To switch { "open" => true, "shut" => false, _ => !Fight.GateOpen };
+            bool was = Fight.GateOpen;
+            bool next = asked.To switch { "open" => true, "shut" => false, _ => !was };
             Fight.SetGateOpen(next);
+            came = Fight.Scenario == YardScenario.Wolves
+                ? (was == next
+                    ? $"The farmyard gate setting is already {(next ? "open" : "shut")} (there is no gate on the road)."
+                    : $"The farmyard gate setting is now {(next ? "open" : "shut")} (there is no gate on the road).")
+                : (was == next
+                    ? (next ? "The farmyard gate is already open." : "The farmyard gate is already shut.")
+                    : (next ? "The farmyard gate swings open." : "The farmyard gate is barred shut."));
         })
         { On = ActsOn.AChoice, Choices = static () => ["open", "shut"] });
         actions.Add(new(AwayAction, "Steps away past the near/far border ('far') or returns to the hill overlook ('near').", asked =>
         {
-            bool next = asked.To switch { "far" or "leave" => true, "near" or "return" => false, _ => !Fight.ForceFar };
+            bool was = Fight.ForceFar;
+            bool next = asked.To switch { "far" or "leave" => true, "near" or "return" => false, _ => !was };
             Fight.SetForceFar(next);
+            came = Fight.Scenario != YardScenario.Watch
+                ? (was == next
+                    ? $"Far overlook mode is already {(next ? "far" : "near")} (applies only in the hill watch scenario)."
+                    : $"Far overlook mode set to {(next ? "far" : "near")} (applies only in the hill watch scenario).")
+                : (was == next
+                    ? (next ? "Already away from the hill overlook (far counted mode)." : "Already at the hill overlook (near mode).")
+                    : (next ? "Stepped away from the hill overlook (far counted mode)." : "Returned to the hill overlook (near mode)."));
         })
         { On = ActsOn.AChoice, Choices = static () => ["far", "near"] });
         actions.Add(new(ScenarioAction, "Switches between farmyard raiders ('raiders'), night road wolves ('wolves'), and watch vs raiders from the hill ('watch').", asked =>
@@ -227,7 +259,19 @@ internal sealed class YardScene : IScene
                     _ => YardScenario.Raiders,
                 },
             };
+            string label = target switch
+            {
+                YardScenario.Wolves => "night road wolves",
+                YardScenario.Watch => "watch vs raiders from the hill",
+                _ => "farmyard raiders",
+            };
+            if (Fight.Scenario == target)
+            {
+                came = $"Already in the {label} scenario.";
+                return;
+            }
             SwitchScenario(target);
+            came = $"Switched to the {label} scenario.";
         })
         { On = ActsOn.AChoice, Choices = static () => ["raiders", "wolves", "watch"] });
     }
@@ -294,8 +338,8 @@ internal sealed class YardScene : IScene
             string lastCallout = Fight.Callouts.Count > 0 ? $"\n{Fight.Callouts[^1].Line}" : "";
             if (Fight.Scenario == YardScenario.Watch)
             {
-                int watchUp = Fight.Fighters.Count(f => f.Side == "watch" && f.Alive && f.Bout == YardBout.Fights);
-                int raidersUp = Fight.Fighters.Count(f => f.Side == "raiders" && f.Alive && f.Bout == YardBout.Fights);
+                int watchUp = Fight.Fighters.Count(f => f.Side == "watch" && f.Alive && f.Bout is YardBout.Fights or YardBout.Free);
+                int raidersUp = Fight.Fighters.Count(f => f.Side == "raiders" && f.Alive && f.Bout is YardBout.Fights or YardBout.Free);
                 int bound = Fight.Fighters.Count(f => f.BoundAtWell);
                 string boundText = bound > 0 ? $" · {bound} bound at well" : "";
                 return $"{heading} Watch: {watchUp}/4, Raiders: {raidersUp}/4{boundText}.{lastCallout}";
@@ -306,7 +350,7 @@ internal sealed class YardScene : IScene
         // Overhead V view readout: parts, places, turns, and color key.
         IEnumerable<string> summary = Fight.Fighters.Select(f =>
         {
-            string part = f.IsCompanion ? "Companion" : !f.Alive ? "Down" : f.BoundAtWell ? "Bound@Well" : f.Bout == YardBout.Yields ? "Yields" : f.Bout == YardBout.Runs ? "Runs" : f.Bout == YardBout.Escaped ? "Gone" : $"{Fight.PartOf(f)}";
+            string part = f.IsCompanion ? "Companion" : !f.Alive ? "Down" : f.BoundAtWell ? "Bound@Well" : f.Bout == YardBout.Yields ? "Yields" : f.Bout == YardBout.Runs ? "Runs" : f.Bout == YardBout.Escaped ? "Gone" : f.Bout == YardBout.Free ? "Free" : $"{Fight.PartOf(f)}";
             string place = f.IsCompanion || !f.Alive || f.Bout != YardBout.Fights ? "" : $"/{f.LastPlace.Kind}";
             string turn = f.HoldsActiveTurn ? "*TURN*" : "";
             return $"{f.Name}:{part}{place}{turn}";
@@ -505,6 +549,7 @@ internal sealed class YardScene : IScene
             gateCells.Shut = false;
         }
 
+        grid?.Invalidate();
         grid = isFarmyard ? world.WaysOf(1, .5f, gateCells) : world.WaysOf(1, .5f);
         if (isFarmyard)
             grid.Derive(new(-14f, -1f, -38f), new(14f, 7f, 18f));

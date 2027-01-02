@@ -394,6 +394,218 @@ public sealed class YardTests
             .However_long_you_stand_and_look_nothing_changes(scene);
     }
 
+    [Fact]
+    public void Road_switch_to_watch_and_walk_to_cart_and_gate_never_gets_stuck()
+    {
+        using EngineTestHost host = Loaded.Host();
+        Stage stage = Loaded.Begin(host, "road");
+        try
+        {
+            host.Call(_ =>
+            {
+                stage.Play.Waits = true;
+                using QaRunner runner = new(
+                    stage,
+                    oracles: [QaOracles.NoStuckOrOutOfPlaceActors(flagPlayerStuck: true)]);
+
+                // Replay road-qwen4 sequence: walk in road (creating Going on road's WalkGrid), switch to raiders/watch,
+                // exit through south gate, walk west & north to (-13.8, -12.5), rest so watch fight settles, then go cart & go gate.
+                string[] replay =
+                [
+                    "go companion",
+                    "scenario raiders",
+                    "scenario watch",
+                    "go gate",
+                    "go south",
+                    "go south-east",
+                    "go west",
+                    "go north",
+                    "rest",
+                    "go cart",
+                    "go gate",
+                ];
+                foreach (string cmd in replay)
+                {
+                    QaStepResult res = runner.Run(cmd, () => stage.Step(Step));
+                    Assert.Empty(res.Violations);
+                    Assert.NotEqual(GoingState.Stuck, ((ITypedGame)stage).Going?.State);
+                }
+                Assert.Equal(GoingState.There, ((ITypedGame)stage).Going?.State);
+            });
+        }
+        finally
+        {
+            host.Call(_ => stage.Dispose());
+        }
+
+        // Also verify switching scenarios refreshes Stage.Going's WalkGrid when the gate is shut (no stale road grid cache).
+        Stage shutStage = Loaded.Begin(host, "road");
+        try
+        {
+            host.Call(_ =>
+            {
+                shutStage.Play.Waits = true;
+                using QaRunner runner = new(
+                    shutStage,
+                    oracles: [QaOracles.NoStuckOrOutOfPlaceActors(flagPlayerStuck: true)]);
+
+                string[] shutReplay =
+                [
+                    "go companion",
+                    "scenario watch",
+                    "go gate",
+                    "go south",
+                    "go west",
+                    "go north",
+                    "yard-gate shut",
+                    "go cart",
+                ];
+                foreach (string cmd in shutReplay)
+                {
+                    QaStepResult res = runner.Run(cmd, () => shutStage.Step(Step));
+                    Assert.Empty(res.Violations);
+                    Assert.NotEqual(GoingState.Stuck, ((ITypedGame)shutStage).Going?.State);
+                }
+                Assert.Equal(GoingState.NoWay, ((ITypedGame)shutStage).Going?.State);
+            });
+        }
+        finally
+        {
+            host.Call(_ => shutStage.Dispose());
+        }
+    }
+
+    [Fact]
+    public void Yard_toggles_repeated_idempotently_report_clear_outcomes_with_zero_silent_refusals()
+    {
+        using EngineTestHost host = Loaded.Host();
+        Stage stage = Loaded.Begin(host, "yard");
+        try
+        {
+            host.Call(_ =>
+            {
+                stage.Play.Waits = true;
+                using QaRunner runner = new(
+                    stage,
+                    oracles: QaOracles.Standard());
+
+                string[] commands =
+                [
+                    "yard-gate open",
+                    "yard-gate open",
+                    "yard-gate shut",
+                    "yard-gate shut",
+                    "prefer-front on",
+                    "prefer-front on",
+                    "prefer-front off",
+                    "prefer-front off",
+                    "tactical on",
+                    "tactical on",
+                    "tactical off",
+                    "tactical off",
+                    "yard-view",
+                    "yard-view",
+                    "away far",
+                    "away far",
+                    "away near",
+                    "away near",
+                    "scenario raiders",
+                    "scenario raiders",
+                    "scenario watch",
+                    "scenario watch",
+                    "away far",
+                    "away far",
+                    "away near",
+                    "away near",
+                    "yard-gate open",
+                    "yard-gate open",
+                    "scenario wolves",
+                    "scenario wolves",
+                    "yard-gate open",
+                    "yard-gate open",
+                ];
+
+                foreach (string cmd in commands)
+                {
+                    QaStepResult res = runner.Run(cmd, () => stage.Step(Step));
+                    Assert.Equal(RequestOutcome.Completed, res.Action.Request.Outcome);
+                    Assert.False(string.IsNullOrWhiteSpace(res.Action.Request.Came), $"Expected clear outcome for '{cmd}'.");
+                    Assert.NotEqual("Done.", res.Action.Request.Came);
+                    Assert.DoesNotContain(res.Violations, v => v.Oracle == "no-silent-refusals");
+                }
+                Assert.DoesNotContain(runner.Violations, v => v.Oracle == "no-silent-refusals");
+            });
+        }
+        finally
+        {
+            host.Call(_ => stage.Dispose());
+        }
+    }
+
+    [Fact]
+    public void Companion_and_watch_winners_clear_stale_fights_bout_after_all_hostiles_flee_or_fall()
+    {
+        using EngineTestHost host = Loaded.Host();
+        Stage road = Loaded.Begin(host, "road");
+        try
+        {
+            host.Call(_ =>
+            {
+                road.Play.Waits = true;
+                YardScene scene = Assert.IsType<YardScene>(road.Scene);
+                YardFight fight = scene.Fight;
+                YardFighter comp = fight.Companion!;
+
+                using AgentSession agent = new(road);
+                // Hold guard while wolves attack and companion fights until all wolves fall or break and flee.
+                agent.Act("guard up", () => road.Step(Step));
+                agent.Act("guard down", () => road.Step(Step));
+
+                // Ensure any remaining active wolves have finished fleeing/falling.
+                for (int i = 0; i < 600 && fight.Fighters.Any(f => !f.IsCompanion && f.ActiveInCombat); i++)
+                    road.Step(Step);
+                // Let any in-progress companion swing finish cleanly.
+                for (int i = 0; i < 120 && comp.ActionState != DoingIs.Free; i++)
+                    road.Step(Step);
+                road.Step(Step);
+
+                Assert.DoesNotContain(fight.Fighters, f => !f.IsCompanion && f.ActiveInCombat);
+                Assert.Equal(YardBout.Free, comp.Bout);
+                Assert.NotEqual(YardBout.Fights, comp.Bout);
+
+                Observation obs = agent.Observe();
+                Shown? seenCompanion = obs.Sees.Concat(obs.Knows).FirstOrDefault(s => s.Name == "companion");
+                Assert.NotNull(seenCompanion);
+                Fact boutFact = Assert.Single(seenCompanion!.Facts, f => f.Name == "bout");
+                Assert.Equal("Free", boutFact.Value?.ToString());
+                Assert.DoesNotContain("Fights", boutFact.Words, StringComparison.Ordinal);
+            });
+        }
+        finally
+        {
+            host.Call(_ => road.Dispose());
+        }
+
+        // Also verify in hill (Watch vs Raiders) that surviving winners clear Bout.Fights once Winner is settled.
+        Stage hill = Loaded.Begin(host, "hill");
+        try
+        {
+            host.Call(_ =>
+            {
+                YardScene scene = Assert.IsType<YardScene>(hill.Scene);
+                YardFight fight = scene.Fight;
+                Assert.Null(hill.Ask(new("rest", Much: 60)));
+                Assert.NotNull(fight.Winner);
+                Assert.DoesNotContain(fight.Fighters, f => f.Alive && f.Bout == YardBout.Fights);
+                Assert.Contains(fight.Fighters, f => f.Alive && f.Bout == YardBout.Free);
+            });
+        }
+        finally
+        {
+            host.Call(_ => hill.Dispose());
+        }
+    }
+
     private static void Advance(Stage stage, int steps)
     {
         for (int i = 0; i < steps; i++)

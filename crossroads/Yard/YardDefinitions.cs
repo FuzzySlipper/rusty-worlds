@@ -36,6 +36,7 @@ internal enum YardBout
     Escaped,
     Yields,
     FetchesHelp,
+    Free,
 }
 
 /// <summary>Data-driven combat and morale tuning for one fighter kind.</summary>
