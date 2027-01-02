@@ -308,6 +308,41 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
     private static readonly Color Iron = Color.FromSrgb(.27f, .28f, .31f), Ash = Color.FromSrgb(.55f, .41f, .26f), Glows = Color.FromSrgb(.95f, .42f, .12f), Linen = Color.FromSrgb(.72f, .67f, .56f),
         Clay = Color.FromSrgb(.62f, .36f, .24f);
 
+    /// <summary>Discrete quantization steps for cooling iron so BoxWorld caches at most 16 materials with 0 B/frame.</summary>
+    internal const int IronHeatSteps = 16;
+
+    private static readonly Color[] ironHeatPalette = BuildIronHeatPalette();
+
+    private static Color[] BuildIronHeatPalette()
+    {
+        Color dullRed = Color.FromSrgb(.48f, .14f, .10f), cherry = Color.FromSrgb(.84f, .25f, .09f);
+        Color[] palette = new Color[IronHeatSteps];
+        for (int i = 0; i < IronHeatSteps; i++)
+        {
+            float t = i / (float)(IronHeatSteps - 1);
+            palette[i] = t < .35f ? LerpColor(Iron, dullRed, t / .35f)
+                : t < .70f ? LerpColor(dullRed, cherry, (t - .35f) / .35f)
+                : LerpColor(cherry, Glows, (t - .70f) / .30f);
+        }
+        return palette;
+
+        static Color LerpColor(Color a, Color b, float t) =>
+            new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t, 1);
+    }
+
+    /// <summary>Quantized iron bar colour from cold dark iron (0) through dull/cherry red to glowing orange (1).</summary>
+    internal static Color IronColor(float heat)
+    {
+        int index = Math.Clamp((int)MathF.Round(heat * (IronHeatSteps - 1)), 0, IronHeatSteps - 1);
+        return ironHeatPalette[index];
+    }
+
+    /// <summary>Whether the iron is still hot enough to emit self-lit glow.</summary>
+    internal static bool IronShines(float heat) => heat > .25f;
+
+    internal bool IsAnvil => ReferenceEquals(this, smithy);
+    internal bool IsChopping => ReferenceEquals(this, block);
+
     // The face of the anvil is 80 cm high and as far ahead of the smith. The hammer lies on the iron at the beginning and at the end of a blow, and only there can one stop.
     private static readonly Vector3 OnTheAnvil = new(0, .815f, .64f), Handle = Vector3.Normalize(new(-.55f, -.12f, .84f)), Tongs = Vector3.Normalize(new(.55f, 0, .84f));
     private static readonly Grip hammers = new(OnTheAnvil + new Vector3(0, .09f, 0) - Handle * .27f, Handle, Fingers: -Vector3.UnitY), holds = new(OnTheAnvil + new Vector3(0, .008f, 0) - Tongs * .38f, Tongs);
@@ -375,8 +410,60 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
         })
     {
         WaitsLeaning = .12f, Over = .07f, Waits = (Axe(new(.12f, .93f, .34f), new(.76f, .22f, .56f)), Task.Other(Axe(new(.12f, .93f, .34f), new(.76f, .22f, .56f)), Apart)),
-        Stands = [new(new(0, .22f, LogAhead), new(.46f, .44f, .46f), Bark), new(new(0, (LogHigh + .44f) / 2, LogAhead), new(.22f, LogHigh - .44f, .22f), Cut)],
+        // The chopping block stands statically; the log on top is drawn dynamically so it splits into two halves when the axe strikes.
+        Stands = [new(new(0, .22f, LogAhead), new(.46f, .44f, .46f), Bark)],
     };
+
+    /// <summary>
+    /// Writes the log on the chopping block (whole when <paramref name="split"/> is 0, or split into two outward-leaning
+    /// halves as the axe drives through it). Allocates 0 bytes.
+    /// </summary>
+    internal static int WriteChopLog(Vector3 spot, float yaw, float split, Span<(Box Box, Quaternion Turn)> into)
+    {
+        Vector3 ahead = Facing.Forward(yaw), right = Facing.Forward(yaw + MathF.PI / 2);
+        const float blockTop = .44f, logHeight = LogHigh - blockTop;
+        Quaternion upright = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw);
+        Vector3 blockCenter = spot + ahead * LogAhead;
+
+        if (split <= .01f)
+        {
+            into[0] = (new Box(blockCenter + Vector3.UnitY * (blockTop + logHeight / 2), new(.22f, logHeight, .22f), Cut), upright);
+            return 1;
+        }
+
+        float s = Math.Clamp(split, 0f, 1f);
+        float halfWide = .102f;
+        float spread = .056f + .085f * s;
+        float tilt = .40f * s;
+        // Pivot halves slightly outward on the block top so neither half sinks into the block.
+        float lift = MathF.Sin(tilt) * (halfWide * .5f) + (MathF.Cos(tilt) - 1f) * (logHeight * .5f);
+        Vector3 baseCenter = blockCenter + Vector3.UnitY * (blockTop + logHeight / 2 + MathF.Max(0f, lift));
+
+        Quaternion leftTurn = upright * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, tilt);
+        Quaternion rightTurn = upright * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -tilt);
+        into[0] = (new Box(baseCenter - right * spread, new(halfWide, logHeight, .22f), Cut), leftTurn);
+        into[1] = (new Box(baseCenter + right * spread, new(halfWide, logHeight, .22f), Cut), rightTurn);
+        return 2;
+    }
+
+    /// <summary>How far split the chopping log is for a given woodcutter work state (0 = fresh whole log, 1 = split halves).</summary>
+    internal static float ChopSplitOf(in AtWork works)
+    {
+        if (works.Stage != Settles.In || works.Pauses || (Move)works.Does != Move.Chops) return 0f;
+        // Move.Chops lands the blow as Into wraps 1 -> 0 and rests in the cut through 0.42; reset to a fresh log as the axe rises.
+        if (works.Into >= .44f) return 0f;
+        return Math.Clamp(.25f + works.Into / .10f * .75f, .25f, 1f);
+    }
+
+    // Tending a bean bed (including between crate hauls at beans -20): leaning gently to inspect and tend the plants.
+    private static readonly Grip tendRight = new(new(.16f, .86f, .46f), Vector3.Normalize(new(-.3f, -.35f, .9f)), Fingers: new(0, -1, .3f)),
+        tendLeft = new(new(-.16f, .86f, .46f), Vector3.Normalize(new(.3f, -.35f, .9f)), Fingers: new(0, -1, .3f));
+    private static readonly Station tending = new(
+        new(new(new Piece((int)Move.Inspects, 2.8f, Often: 2, Most: 3) { Stops = [new(0, .1f), new(.9f, 1)] }, new Piece((int)Move.Wipes, 2.6f, Often: 1.5f, Most: 2) { Stops = [new(0, .1f), new(.9f, 1)] }, new Piece((int)Move.Idle, 2.6f)), new(.35f, .35f)),
+        [],
+        new Task(Move.Inspects) { Goes = [new(0, tendRight, tendLeft), new(.5f, tendRight with { At = new(.06f, .98f, .42f) }, tendLeft with { At = new(-.10f, .94f, .44f) })], Leaves = .25f, Leans = .2f },
+        new Task(Move.Wipes) { Goes = [new(0, tendRight)], Rounds = new(.14f, .05f), Keeps = tendLeft, Leans = .22f })
+    { Closer = .18f, Over = .06f, LetsGo = true, Waits = (tendRight, tendLeft) };
 
     /// <summary>An axe in the right hand. Its edge is on the side that is down when the handle goes ahead.</summary>
     private static Grip Axe(Vector3 at, Vector3 along)
@@ -426,7 +513,7 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
 
     // Each of them as the marks of its motions allow it.
     private static readonly MoveTable moves = MoveTable.Read();
-    private static readonly Station smithy = Marked(anvil), shop = Marked(counter), inn = Marked(bar), post = Marked(watch), block = Marked(chopping), trestle = Marked(sawing);
+    private static readonly Station smithy = Marked(anvil), shop = Marked(counter), inn = Marked(bar), post = Marked(watch), block = Marked(chopping), trestle = Marked(sawing), garden = Marked(tending);
 
     private static Station Marked(Station station) => station.Within(moves.Bank.Frames.Values, move => moves[move].Clip);
 
@@ -440,6 +527,7 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
         // Where a town is made of blocks, the name goes on with where the block lies.
         _ when place is not null && place.StartsWith("wood 1", StringComparison.Ordinal) => block,
         _ when place is not null && place.StartsWith("wood 2", StringComparison.Ordinal) => trestle,
+        _ when place is not null && place.StartsWith("beans", StringComparison.Ordinal) => garden,
         _ => null,
     };
 }

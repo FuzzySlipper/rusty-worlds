@@ -90,7 +90,7 @@ public sealed class RaidCombatPresentationTests
 
                         if (scene.Combat.TryGetReaction(who, out string clip, out float norm))
                         {
-                            Assert.True(clip is "Flinch" or "Stagger", $"Unexpected hit reaction clip '{clip}'.");
+                            Assert.True(clip is "Flinch" or "Stagger" or "Stagger-Left" or "Stagger-Right", $"Unexpected hit reaction clip '{clip}'.");
                             Assert.InRange(norm, 0f, 1f);
                             observedReactionClips.Add(clip);
                             reactedActors.Add(who);
@@ -144,7 +144,7 @@ public sealed class RaidCombatPresentationTests
             Transform initialDroppedSword = default;
 
             // Call 2 immediately after a single live publish: land lethal blow -> must spawn ragdoll and drop sword once.
-            host.Call(_ =>
+            host.Call(engine =>
             {
                 ActorId guard = scene.Village.Guard;
                 victim = scene.Village.Raiders.First();
@@ -463,6 +463,150 @@ public sealed class RaidCombatPresentationTests
         scene.Combat.DrawDroppedWeapons();
         scene.Combat.PruneRemoved();
         scene.World.Publish();
+    }
+
+    [Fact]
+    public void Robber_flinches_from_blow_side_and_leaves_cudgel_on_ground_when_killed()
+    {
+        using EngineTestHost host = Loaded.Host();
+        VillageScene? scene = null;
+        try
+        {
+            Vector3 campApproach = RobberOnTheMoor.Camp + new Vector3(0, 0, 2.5f);
+            scene = host.Call(engine =>
+            {
+                VillageScene s = new(new Making(engine, new PlayTime()), new HomelyRules(), robbers: true);
+                s.Look(-Vector3.UnitZ);
+                s.Step(Dt, campApproach);
+                s.Publish();
+                return s;
+            });
+
+            ActorId robber = default;
+            host.Call(engine =>
+            {
+                // Advance briefly so the robber spawns and publishes on the moor.
+                for (int i = 0; i < 6; i++)
+                {
+                    scene.Step(Dt, campApproach);
+                    scene.Publish();
+                }
+                robber = scene.Village.Of("robber-1");
+                Assert.NotEqual(Presence.Away, scene.Village.Roster.PresenceOf(robber));
+                Standing rs = scene.Village.Roster.StandingOf(robber);
+                Vector3 right = new(MathF.Cos(rs.Yaw), 0f, MathF.Sin(rs.Yaw));
+
+                // Strike from the robber's right side -> knockback pushes left -> Stagger-Left.
+                Vector3 fromRight = rs.Feet + right * 1.4f;
+                scene.Step(Dt, fromRight);
+                scene.Village.Harm.Hurt(robber, new Blow(4, "sword", scene.Village.Player));
+                scene.Step(Dt, fromRight);
+                scene.Publish();
+                Assert.True(scene.Combat.TryGetReaction(robber, out string leftClip, out _), "Expected robber to flinch on side hit.");
+                Assert.Equal("Stagger-Left", leftClip);
+
+                // Strike from the robber's current left side -> knockback pushes right -> Stagger-Right.
+                rs = scene.Village.Roster.StandingOf(robber);
+                right = new(MathF.Cos(rs.Yaw), 0f, MathF.Sin(rs.Yaw));
+                Vector3 fromLeft = rs.Feet - right * 1.4f;
+                scene.Step(Dt, fromLeft);
+                scene.Village.Harm.Hurt(robber, new Blow(4, "sword", scene.Village.Player));
+                scene.Step(Dt, fromLeft);
+                scene.Publish();
+                Assert.True(scene.Combat.TryGetReaction(robber, out string rightClip, out _), "Expected robber to flinch on opposite side hit.");
+                Assert.Equal("Stagger-Right", rightClip);
+
+                // Kill the robber -> cudgel stays resting flat on the moor ground beside him.
+                scene.Village.Harm.Hurt(robber, new Blow(200, "sword", scene.Village.Player));
+                Assert.Equal(Fate.Dead, scene.Village.Ledger.FateOf(robber));
+                scene.Step(Dt, fromLeft);
+                scene.Publish();
+
+                Assert.True(scene.Combat.TryGetDroppedWeapon(robber, out Transform drop, out Weapon dropped), "Expected fallen robber's cudgel to stay on the ground.");
+                Assert.Same(Weapon.Cudgel, dropped);
+                Assert.InRange(drop.Translation.Y, rs.Feet.Y + 0.01f, rs.Feet.Y + 0.06f);
+                Assert.True(Vector2.Distance(new(drop.Translation.X, drop.Translation.Z), new(rs.Feet.X, rs.Feet.Z)) < 1.5f);
+            });
+        }
+        finally
+        {
+            host.Call(_ => scene?.Dispose());
+        }
+    }
+
+    [Fact]
+    public void Self_defense_fighter_flinches_from_blow_side_drops_weapon_when_downed_and_reclaims_it_when_up()
+    {
+        using EngineTestHost host = Loaded.Host();
+        VillageScene? scene = null;
+        try
+        {
+            scene = host.Call(engine =>
+            {
+                VillageScene s = new(new Making(engine, new PlayTime()), new HomelyRules());
+                s.Look(-Vector3.UnitZ);
+                s.Step(Dt, s.PlayerFeet);
+                s.Publish();
+                return s;
+            });
+
+            host.Call(engine =>
+            {
+                ActorId guard = scene.Village.Guard;
+                Standing gs = scene.Village.Roster.StandingOf(guard);
+                Vector3 nearGuard = gs.Feet + new Vector3(1.2f, 0f, 0f);
+                for (int i = 0; i < 4; i++)
+                {
+                    scene.Step(Dt, nearGuard);
+                    scene.Publish();
+                }
+
+                // Provoke guard into self-defense with a side blow -> directional flinch + guard draws Sword.
+                gs = scene.Village.Roster.StandingOf(guard);
+                Vector3 right = new(MathF.Cos(gs.Yaw), 0f, MathF.Sin(gs.Yaw));
+                Vector3 fromLeft = gs.Feet - right * 1.2f;
+                scene.Step(Dt, fromLeft);
+                scene.Village.Harm.Hurt(guard, new Blow(5, "sword", scene.Village.Player));
+                scene.Step(Dt, fromLeft);
+                scene.Publish();
+
+                Assert.True(scene.Combat.TryGetReaction(guard, out string clip, out _), "Expected self-defense guard to flinch when struck.");
+                Assert.Equal("Stagger-Right", clip);
+                Assert.True(scene.Combat.TryGetHeldProp(guard, out HeldProp held) && held.IsHeld, "Expected self-defense guard to draw sword.");
+
+                // Knock the guard down (HomelyRules -> Fate.Down, NOT Fate.Dead!) -> sword must drop & stay on the ground!
+                scene.Village.Harm.Hurt(guard, new Blow(200, "sword", scene.Village.Player));
+                Assert.Equal(Fate.Down, scene.Village.Ledger.FateOf(guard));
+                scene.Step(Dt, fromLeft);
+                scene.Publish();
+
+                Assert.True(scene.Combat.TryGetDroppedWeapon(guard, out Transform drop, out Weapon dropped), "Expected downed self-defense guard's sword to stay on the ground instead of vanishing.");
+                Assert.Same(Weapon.Sword, dropped);
+                Assert.InRange(drop.Translation.Y, gs.Feet.Y + 0.01f, gs.Feet.Y + 0.06f);
+                Assert.Equal(1, scene.Combat.DroppedWeaponCount);
+
+                // Persists across subsequent frames while downed.
+                for (int i = 0; i < 10; i++)
+                {
+                    scene.Step(Dt, fromLeft);
+                    scene.Publish();
+                }
+                Assert.True(scene.Combat.TryGetDroppedWeapon(guard, out Transform laterDrop, out _));
+                Assert.Equal(drop, laterDrop);
+
+                // Once helped back up (Fate.Alive), guard reclaims weapon and ground drop clears.
+                scene.Village.Harm.Heal(guard, 200, "help");
+                Assert.Equal(Fate.Alive, scene.Village.Ledger.FateOf(guard));
+                scene.Step(Dt, fromLeft);
+                scene.Publish();
+                Assert.Equal(0, scene.Combat.DroppedWeaponCount);
+                Assert.False(scene.Combat.TryGetDroppedWeapon(guard, out _, out _));
+            });
+        }
+        finally
+        {
+            host.Call(_ => scene?.Dispose());
+        }
     }
 
     private static bool IsFinite(Vector3 v) =>

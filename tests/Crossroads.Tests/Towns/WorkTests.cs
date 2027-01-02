@@ -143,4 +143,90 @@ public sealed class WorkTests
             game.Life.Says(smith, "\"Good day.\"");
         }
     }, files: true);
+
+    [Fact]
+    public void Bean_worker_tends_plants_between_crates_smith_iron_cools_and_chopping_log_splits() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        game.Life.PassTo(10);
+        game.Step(2);
+
+        // 1. Worker at beans -20 (Joss) actively works their tending station between crate hauls instead of idling.
+        ActorId beanWorker = game.Life.People.Single(who => game.Town.NameOf(who) == "beans -20");
+        Assert.Equal(Settles.In, game.Life.WorkOf(beanWorker).Stage);
+
+        // 2. Smith's iron glows hot while hammering and cools smoothly down toward dark iron when unattended at noon.
+        ActorId smith = game.Life.People.Single(who => game.Town.NameOf(who) == "anvil");
+        Assert.Equal(Settles.In, game.Life.WorkOf(smith).Stage);
+        float hot = game.Life.AnvilHeat;
+        Assert.InRange(hot, .5f, 1f);
+        // Pause the smith by talking to them -> heat drops smoothly while paused.
+        Spot smithSpot = game.Town.SpotOf(smith)!.Value;
+        game.Player = smithSpot.Feet + Facing.Forward(smithSpot.Yaw + MathF.PI / 2) * 1.2f;
+        game.Life.Says(smith, "\"Good day.\"");
+        game.Step(8);
+        Assert.True(game.Life.AnvilHeat < hot - .2f, $"Expected anvil iron to cool while smith paused: hot={hot:F2}, now={game.Life.AnvilHeat:F2}");
+        game.Player = new(-55, 0, -55);
+        // At night (unattended), anvil iron starts cold (not glowing forever).
+        game.Life.PassTo(23);
+        game.Step(.5);
+        Assert.Equal(0f, game.Life.AnvilHeat);
+
+        // 3. Woodcutter's chopping log visibly splits into two halves when the axe comes down and resets for the next swing.
+        game.Life.PassTo(10);
+        game.Step(1);
+        ActorId woodcutter = game.Life.People.Single(who => game.Town.NameOf(who) == "wood 1");
+        bool sawSplit = false, sawWhole = false;
+        for (int i = 0; i < 200; i++)
+        {
+            game.Step();
+            float split = game.Life.ChopSplitOf(woodcutter);
+            if (split >= .5f) sawSplit = true;
+            if (split <= .01f) sawWhole = true;
+            if (sawSplit && sawWhole) break;
+        }
+        Assert.True(sawSplit, "Expected chopping log to split under the woodcutter's axe.");
+        Assert.True(sawWhole, "Expected chopping log to reset to a fresh whole log between blows.");
+    });
+
+    [Fact]
+    public void Shopkeeper_hands_a_parcel_across_the_counter_to_a_villager_and_on_player_purchase() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        // Afternoon NPC-to-NPC over-the-counter handoff at the shop (14:15).
+        game.Life.PassTo(TownLife.CounterFrom - .01);
+        game.Step(1);
+        Bringing parcel = game.Life.Parcel;
+        bool began = false, handedOver = false;
+        for (int i = 0; i < 1200; i++)
+        {
+            game.Step();
+            if (parcel.Stage == Brings.Brings) began = true;
+            if (began && parcel.Two.IsBusy)
+            {
+                Standing seller = game.Of(parcel.Giver), buyer = game.Of(parcel.Taker);
+                // Seller and buyer face each other across the counter (1.36 m apart).
+                Assert.InRange(Vector3.Distance(seller.Feet with { Y = 0 }, buyer.Feet with { Y = 0 }), parcel.What.Gift.Apart - .05f, parcel.What.Gift.Apart + .05f);
+                Vector3 way = Vector3.Normalize((buyer.Feet - seller.Feet) with { Y = 0 });
+                Assert.InRange(Vector3.Dot(Facing.Forward(seller.Yaw), way), .98f, 1f);
+                Assert.InRange(Vector3.Dot(Facing.Forward(buyer.Yaw), -way), .98f, 1f);
+            }
+            if (began && parcel.Has == parcel.Taker)
+            {
+                handedOver = true;
+                break;
+            }
+        }
+        Assert.True(began, "Expected shop over-the-counter handoff to begin at 14:15.");
+        Assert.True(handedOver, "Expected shopkeeper to hand the parcel across the counter to the buyer.");
+
+        // Player-triggered counter handoff when buying at a shop.
+        game.Life.PassTo(10);
+        game.Step(1);
+        Crossroads.Trade.Shop shop = game.Life.Trade.Shops.First(s => s.House.Kind == "shop");
+        ActorId keeper = game.Life.Trade.KeeperOf(shop)!.Value;
+        Assert.False(game.Life.IsHandingAcrossCounter(keeper));
+        game.Life.HandsAcrossCounter(keeper);
+        Assert.True(game.Life.IsHandingAcrossCounter(keeper));
+        game.Step(3);
+        Assert.False(game.Life.IsHandingAcrossCounter(keeper));
+    });
 }

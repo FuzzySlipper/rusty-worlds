@@ -28,6 +28,8 @@ internal sealed class VillageCombat : IDisposable
     private static readonly ClipStep[] BaseStanceChain = [new("Ready", 1f, Rate: 1f, CrossfadeSeconds: 0.1f, Loop: true)];
     private static readonly ClipStep[] FallbackFlinchChain = [new("Flinch", 0.35f, Rate: 1f, CrossfadeSeconds: 0.05f)];
     private static readonly ClipStep[] FallbackStaggerChain = [new("Stagger", 0.60f, Rate: 1f, CrossfadeSeconds: 0.06f)];
+    private static readonly ClipStep[] FallbackStaggerLeftChain = [new("Stagger-Left", 0.55f, Rate: 1f, CrossfadeSeconds: 0.05f)];
+    private static readonly ClipStep[] FallbackStaggerRightChain = [new("Stagger-Right", 0.55f, Rate: 1f, CrossfadeSeconds: 0.05f)];
 
     private readonly IEngineContext engine;
     private readonly BoxWorld world;
@@ -185,6 +187,17 @@ internal sealed class VillageCombat : IDisposable
     {
         FighterState state = GetOrCreate(who, name);
         state.EligibleForRagdoll = true;
+        Standing currentStanding = village.Roster.StandingOf(who);
+        state.LastYaw = currentStanding.Yaw;
+        state.HasLastYaw = true;
+
+        // If a knocked-down fighter recovered and stands again, reclaim their dropped weapon from the ground.
+        if (state.InDroppedList)
+        {
+            state.DroppedWeapon = null;
+            state.InDroppedList = false;
+            droppedWeapons.Remove(state);
+        }
 
         if (bodies.TryGetRagdollSource(bodyId, out _, out RenderResource mesh, out _, out _, out _))
         {
@@ -196,7 +209,13 @@ internal sealed class VillageCombat : IDisposable
         {
             MotionFrame frame = state.Sequence.Current;
             float weight = ReactionWeightOf(frame.NormalizedTime);
-            Move move = string.Equals(frame.Clip, "Stagger", StringComparison.Ordinal) ? Move.Stagger : Move.Flinch;
+            Move move = frame.Clip switch
+            {
+                "Stagger-Left" => Move.StaggerLeft,
+                "Stagger-Right" => Move.StaggerRight,
+                "Stagger" => Move.Stagger,
+                _ => Move.Flinch,
+            };
             bodies.React(bodyId, move, in frame, weight);
         }
 
@@ -233,11 +252,53 @@ internal sealed class VillageCombat : IDisposable
         }
     }
 
-    /// <summary>Notes that an actor is no longer standing alive (e.g. knocked <see cref="Fate.Down"/>) so a later death while lying does not spawn a ragdoll.</summary>
-    internal void MarkNotAlive(ActorId who)
+    /// <summary>
+    /// Notes that an actor is no longer standing alive (e.g. knocked <see cref="Fate.Down"/> in self-defense) so a
+    /// later death while lying does not spawn a ragdoll, and drops any weapon they were holding onto the ground beside them.
+    /// </summary>
+    internal void OnDowned(ActorId who, ulong bodyId, in Standing standing)
     {
-        if (fighters.TryGetValue(who.Value, out FighterState? state))
-            state.EligibleForRagdoll = false;
+        if (!fighters.TryGetValue(who.Value, out FighterState? state)) return;
+        if (!state.EligibleForRagdoll) return;
+        state.EligibleForRagdoll = false;
+        state.Sequence.ClearInterrupt();
+
+        if (state.LastWeapon is not Weapon weapon || weapon.Parts.Length == 0) return;
+        if (bodies.TryGetRagdollSource(bodyId, out AnimationInstance instance, out _, out Transform stands, out MotionBankHandFrame handFrame, out uint handJoint))
+        {
+            ReadOnlySpan<JointPose> liveJoints = engine.Animation.ReadJointPose(instance).Joints.Span;
+            _ = ResolveGrip(state, in handFrame);
+            Transform handWorld = handJoint < (uint)liveJoints.Length
+                ? liveJoints[(int)handJoint].World
+                : stands with { Translation = stands.Translation + Vector3.UnitY * 1.1f };
+            DropWeaponFromPose(state, weapon, in handWorld, standing.Feet.Y);
+        }
+        else if (bodies.TryGetHandFrame(bodyId, right: true, out MotionBankHandFrame fallbackFrame))
+        {
+            _ = ResolveGrip(state, in fallbackFrame);
+            Vector3 right = new(MathF.Cos(standing.Yaw), 0f, MathF.Sin(standing.Yaw));
+            Transform fallbackHand = new(
+                standing.Feet + right * 0.35f + Facing.Forward(standing.Yaw) * 0.25f + Vector3.UnitY * 0.85f,
+                Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI - standing.Yaw),
+                Vector3.One);
+            DropWeaponFromPose(state, weapon, in fallbackHand, standing.Feet.Y);
+        }
+    }
+
+    private void DropWeaponFromPose(FighterState state, Weapon weapon, in Transform handWorld, float groundY)
+    {
+        state.HeldProp!.DropFromJointPose(
+            in handWorld,
+            groundY: groundY,
+            rollRadians: MathF.PI * 0.5f,
+            groundClearance: DroppedClearance);
+        state.DroppedWeapon = weapon;
+        state.DroppedLocalId = FirstDroppedWeapon + state.ActorId.Value * Weapon.Most;
+        if (!state.InDroppedList)
+        {
+            state.InDroppedList = true;
+            droppedWeapons.Add(state);
+        }
     }
 
     /// <summary>
@@ -280,18 +341,7 @@ internal sealed class VillageCombat : IDisposable
             Transform handWorld = handJoint < (uint)liveJoints.Length
                 ? liveJoints[(int)handJoint].World
                 : stands with { Translation = stands.Translation + Vector3.UnitY * 1.1f };
-            state.HeldProp!.DropFromJointPose(
-                in handWorld,
-                groundY: standing.Feet.Y,
-                rollRadians: MathF.PI * 0.5f,
-                groundClearance: DroppedClearance);
-            state.DroppedWeapon = weapon;
-            state.DroppedLocalId = FirstDroppedWeapon + who.Value * Weapon.Most;
-            if (!state.InDroppedList)
-            {
-                state.InDroppedList = true;
-                droppedWeapons.Add(state);
-            }
+            DropWeaponFromPose(state, weapon, in handWorld, standing.Feet.Y);
         }
 
         DynamicsWorld dynWorld = EnsureDynamicsWorld();
@@ -423,22 +473,37 @@ internal sealed class VillageCombat : IDisposable
 
             Standing victimStanding = village.Roster.StandingOf(victim);
             Vector3 direction = -Facing.Forward(victimStanding.Yaw);
+            int swingBias = 0;
             if (h.By is string attackerName && TryResolveActor(attackerName, out ActorId attacker) && village.Roster.PresenceOf(attacker) != Presence.Away)
             {
                 Vector3 delta = (victimStanding.Feet - village.Roster.StandingOf(attacker).Feet) with { Y = 0f };
                 if (delta.LengthSquared() > 1e-6f)
                     direction = Vector3.Normalize(delta);
+                if (village.Roster.TryGet(attacker, out Rusty.Engine.Entities.Actor? attackerActor)
+                    && attackerActor.TryGet(out Doing? attackerDoing)
+                    && attackerDoing.Attack is not null)
+                {
+                    // A right-handed side cut sweeps across from the victim's left, knocking them right.
+                    if (SelectBlow(attackerDoing, WeaponOfAttack(attackerDoing.Attack.Name)) is { Move: Move.StrikesRight })
+                        swingBias = 1;
+                }
             }
+
+            FighterState state = GetOrCreate(victim, h.Who);
+            // Use pre-hit facing yaw if available so a same-step Mind turn toward the attacker doesn't erase side-hit directionality.
+            float facingYaw = state.HasLastYaw ? state.LastYaw : victimStanding.Yaw;
+            Vector3 victimRight = new(MathF.Cos(facingYaw), 0f, MathF.Sin(facingYaw));
+            float sideDot = Vector3.Dot(direction, victimRight);
+            int side = sideDot > 0.30f ? 1 : sideDot < -0.30f ? -1 : swingBias;
 
             double share = h.Much ?? 0.25d;
             bool heavy = h.With is "heavy sword" or "hammer" or "cudgel" || share >= 0.28d;
 
-            FighterState state = GetOrCreate(victim, h.Who);
-            state.LastHit = new HitImpact(direction, heavy, share, played);
+            state.LastHit = new HitImpact(direction, heavy, share, played, side);
 
             if (victimStanding.Fate == Fate.Alive)
             {
-                ClipStep[] reaction = SelectReactionChain(state.LastMesh, heavy);
+                ClipStep[] reaction = SelectReactionChain(state.LastMesh, heavy, side);
                 state.Sequence.Interrupt(reaction, resumeBase: true);
                 TotalReactionsTriggered++;
             }
@@ -498,21 +563,39 @@ internal sealed class VillageCombat : IDisposable
         if (reactionChainsByMesh.ContainsKey(mesh)) return;
         float flinchDuration = bodies.DurationOf(bodyId, Move.Flinch);
         float staggerDuration = bodies.DurationOf(bodyId, Move.Stagger);
+        float staggerLeftDuration = bodies.DurationOf(bodyId, Move.StaggerLeft);
+        float staggerRightDuration = bodies.DurationOf(bodyId, Move.StaggerRight);
         ClipStep[] flinch = flinchDuration > 0f
             ? [new ClipStep("Flinch", flinchDuration, Rate: 1f, CrossfadeSeconds: 0.05f)]
             : FallbackFlinchChain;
         ClipStep[] stagger = staggerDuration > 0f
             ? [new ClipStep("Stagger", staggerDuration, Rate: 1f, CrossfadeSeconds: 0.06f)]
             : FallbackStaggerChain;
-        reactionChainsByMesh.Add(mesh, new ReactionChains(flinch, stagger));
+        ClipStep[] staggerLeft = staggerLeftDuration > 0f
+            ? [new ClipStep("Stagger-Left", staggerLeftDuration, Rate: 1f, CrossfadeSeconds: 0.05f)]
+            : FallbackStaggerLeftChain;
+        ClipStep[] staggerRight = staggerRightDuration > 0f
+            ? [new ClipStep("Stagger-Right", staggerRightDuration, Rate: 1f, CrossfadeSeconds: 0.05f)]
+            : FallbackStaggerRightChain;
+        reactionChainsByMesh.Add(mesh, new ReactionChains(flinch, stagger, staggerLeft, staggerRight));
     }
 
-    private ClipStep[] SelectReactionChain(RenderResource? mesh, bool heavy)
+    private ClipStep[] SelectReactionChain(RenderResource? mesh, bool heavy, int side)
     {
         if (mesh is not null && reactionChainsByMesh.TryGetValue(mesh, out ReactionChains chains))
-            return heavy ? chains.Stagger : chains.Flinch;
-        return heavy ? FallbackStaggerChain : FallbackFlinchChain;
+            return side < 0 ? chains.StaggerLeft : side > 0 ? chains.StaggerRight : heavy ? chains.Stagger : chains.Flinch;
+        return side < 0 ? FallbackStaggerLeftChain : side > 0 ? FallbackStaggerRightChain : heavy ? FallbackStaggerChain : FallbackFlinchChain;
     }
+
+    private static Weapon? WeaponOfAttack(string? name) => name switch
+    {
+        "sword" or "heavy sword" => Weapon.Sword,
+        "cudgel" => Weapon.Cudgel,
+        "knife" => Weapon.Knife,
+        "hammer" => Weapon.Hammer,
+        "fists" => Weapon.Fists,
+        _ => null,
+    };
 
     private HumanoidRagdollRig? ResolveRagdollRig(RenderResource mesh)
     {
@@ -550,14 +633,16 @@ internal sealed class VillageCombat : IDisposable
         return m * m * (3f - 2f * m);
     }
 
-    private readonly record struct ReactionChains(ClipStep[] Flinch, ClipStep[] Stagger);
-    private readonly record struct HitImpact(Vector3 Direction, bool Heavy, double Share, double Played);
+    private readonly record struct ReactionChains(ClipStep[] Flinch, ClipStep[] Stagger, ClipStep[] StaggerLeft, ClipStep[] StaggerRight);
+    private readonly record struct HitImpact(Vector3 Direction, bool Heavy, double Share, double Played, int Side);
 
     private sealed class FighterState(ActorId actorId)
     {
         internal ActorId ActorId => actorId;
         internal MotionSequence Sequence { get; } = new();
         internal bool EligibleForRagdoll;
+        internal bool HasLastYaw;
+        internal float LastYaw;
         internal RenderResource? LastMesh;
         internal Weapon? LastWeapon;
         internal bool HasGrip;

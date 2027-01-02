@@ -227,6 +227,7 @@ internal sealed class VillageScene : IScene
             ulong bodyId = FirstBody + who.Value;
             string name = Village.NameOf(who);
             if (standing.Fate == Fate.Dead && combat.TryShowDead(who, bodyId, name, in standing)) continue;
+            if (standing.Fate == Fate.Down) combat.OnDowned(who, bodyId, in standing);
             Color color = ColorOf(actor.Get<Side>().Name, actor.Get<Trade>().Kind);
             (float wide, float tall) = (standing.Body.Radius * 1.5f, standing.Body.Height);
             bool lies = standing.Fate != Fate.Alive;
@@ -234,7 +235,7 @@ internal sealed class VillageScene : IScene
             Attack? attack = doing.Now == Stance.Striking ? doing.Attack : null;
             bool strikes = attack is not null && doing.Into >= attack.WindUp;
             actor.TryGet(out IMind? mind);
-            Weapon? weapon = WeaponOf(attack?.Name, actor.Get<Trade>().Kind, mind);
+            Weapon? weapon = WeaponOf(attack?.Name, actor.Get<Trade>().Kind, mind, Village.HasHammer(actor));
             Blowing? blow = VillageCombat.SelectBlow(doing, weapon);
             // Everyone keeps a number of their own, by which their body goes on moving from one picture to the next.
             (Move does, float? looks) = lies ? (Move.Lie, null) : blow is { } at ? (at.Move, null) : manners.Of(who.Value, WithPlayer.Nothing, now);
@@ -242,7 +243,6 @@ internal sealed class VillageScene : IScene
             {
                 if (!lies && mind is Townsperson { Flees: true }) bodies.Flees(bodyId);
                 if (!lies) combat.ShowAlive(who, bodyId, name, weapon, in blow);
-                else combat.MarkNotAlive(who);
                 // A light says that whoever lies there can be helped up.
                 if (standing.Fate == Fate.Down) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * .6f, new(.2f, LabelHeight, LabelHeight), VillageScene.Low), Facing.Yaw(looking));
             }
@@ -323,13 +323,14 @@ internal sealed class VillageScene : IScene
     }
 
     /// <summary>What somebody has in their hand. Those who live by it always do, and the others while they fight.</summary>
-    private static Weapon? WeaponOf(string? strikes, string kind, IMind? mind) => (strikes, kind) switch
+    private static Weapon? WeaponOf(string? strikes, string kind, IMind? mind, bool hasHammer) => (strikes, kind) switch
     {
         ("sword" or "heavy sword", _) or (null, "raider") => Weapon.Sword,
         ("cudgel", _) or (null, "robber") => Weapon.Cudgel,
         ("knife", _) or (null, "outlaw") => Weapon.Knife,
         (null, "guard") => mind is Townsperson { Fights: true } ? Weapon.Sword : null,
         ("hammer", _) => Weapon.Hammer,
+        (null, _) when hasHammer && mind is Townsperson { Fights: true } => Weapon.Hammer,
         ("fists", _) => Weapon.Fists,
         _ => null,
     };

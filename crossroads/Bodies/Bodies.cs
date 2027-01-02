@@ -638,7 +638,7 @@ internal sealed class Bodies : IDisposable
     /// <param name="works">How far they are in it.</param>
     /// <param name="at">Where one stands while one works there.</param>
     /// <param name="yaw">Which way one faces there. They may have turned round to somebody.</param>
-    internal void Works(ulong first, ulong id, Station station, in AtWork works, Vector3 at, float yaw)
+    internal void Works(ulong first, ulong id, Station station, in AtWork works, Vector3 at, float yaw, float ironHeat = 1f)
     {
         if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return;
         // Whoever gets in is about to begin.
@@ -653,15 +653,19 @@ internal sealed class Bodies : IDisposable
             one.Right = one.Right with { Wrist = Vector3.Transform(one.Right.Wrist, back), Turned = back * one.Right.Turned };
             one.Left = one.Left with { Wrist = Vector3.Transform(one.Left.Wrist, back), Turned = back * one.Left.Turned };
         }
-        foreach (Tool tool in station.Tools)
+        bool coolIron = station.IsAnvil;
+        for (int t = 0; t < station.Tools.Length; t++)
         {
-            if (one.Has[Array.IndexOf(station.Tools, tool)] = station.Has(tool, works, turned, one.Busy, one.Along))
-                foreach (Box part in tool.Parts)
+            Tool tool = station.Tools[t];
+            if (one.Has[t] = station.Has(tool, works, turned, one.Busy, one.Along))
+                for (int p = 0; p < tool.Parts.Length; p++)
                 {
+                    Box part = tool.Parts[p];
+                    if (coolIron && t == 1 && p == 2) part = part with { Color = Station.IronColor(ironHeat), Shines = Station.IronShines(ironHeat) };
                     (Vector3 where, Quaternion turn) = Fist.Holds(tool.Right ? one.Level.Right.HandFrame : one.Level.Left.HandFrame, part.Centre);
                     world.Hang(first++, id, tool.Right ? "hand_r" : "hand_l", part with { Centre = where }, turn);
                 }
-            else first = Lies(first + Station.Most, tool, at, yaw) - Station.Most;
+            else first = Lies(first + Station.Most, tool, at, yaw, coolIron && t == 1 ? ironHeat : (float?)null) - Station.Most;
         }
     }
 
@@ -860,15 +864,19 @@ internal sealed class Bodies : IDisposable
     private const float Palm = .02f;
 
     /// <summary>What there is to work with at a place where nobody is.</summary>
-    internal void Lies(ulong first, Station station, Vector3 at, float yaw)
+    internal void Lies(ulong first, Station station, Vector3 at, float yaw, float ironHeat = 0f)
     {
-        foreach (Tool tool in station.Tools) first = Lies(first, tool, at, yaw);
+        bool coolIron = station.IsAnvil;
+        for (int t = 0; t < station.Tools.Length; t++)
+            first = Lies(first, station.Tools[t], at, yaw, coolIron && t == 1 ? ironHeat : (float?)null);
     }
 
-    private ulong Lies(ulong first, Tool tool, Vector3 at, float yaw)
+    private ulong Lies(ulong first, Tool tool, Vector3 at, float yaw, float? ironHeat = null)
     {
-        foreach (Box part in tool.Parts)
+        for (int p = 0; p < tool.Parts.Length; p++)
         {
+            Box part = tool.Parts[p];
+            if (ironHeat is float heat && p == 2) part = part with { Color = Station.IronColor(heat), Shines = Station.IronShines(heat) };
             (Vector3 where, Quaternion turn) = Lies(tool, part, at, yaw);
             world.Draw(first++, part with { Centre = where }, turn);
         }

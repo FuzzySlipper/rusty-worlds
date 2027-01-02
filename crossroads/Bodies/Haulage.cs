@@ -34,7 +34,7 @@ internal sealed record Haulage(Vector3 Size, Load Load, int Many)
     /// <summary>How many of them are to be on the far side at an hour of the day: one after the other goes there in the morning and comes back in the afternoon.</summary>
     internal int Due(double hour)
     {
-        int By(double from) => Math.Clamp((int)Math.Floor((hour - from) / 4 * Many) + 1, 0, Many);
+        int By(double from) => Math.Clamp((int)Math.Floor((hour - from + 1e-6) / 4 * Many) + 1, 0, Many);
         return By(8) - By(13);
     }
 
