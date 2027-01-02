@@ -26,6 +26,8 @@ test('mountCharacter renders vitals, attributes, derived stats, gear slots, and 
     name: 'Traveller',
     subtitle: 'Old Village',
     levelText: 'Day 1',
+    portrait: '/art/portrait-traveller.png',
+    portraitAlt: 'Traveller portrait',
     weight: '8.2 / 20 kg',
     currency: '42 gp',
     vitals: [
@@ -45,6 +47,48 @@ test('mountCharacter renders vitals, attributes, derived stats, gear slots, and 
 
   assert.equal(sheet.isOpen(), true);
   assert.deepEqual(calls, ['open:true']);
+  const portraitWrap = findAll(sheet.element, (n) => n.classList.contains('worlds-character__portrait'))[0];
+  const portraitImg = findAll(sheet.element, (n) => n.classList.contains('worlds-character__portrait-img'))[0];
+  assert.ok(portraitWrap && portraitImg);
+  assert.equal(portraitWrap.hidden, false);
+  assert.equal(portraitImg.getAttribute('src'), '/art/portrait-traveller.png');
+  assert.equal(portraitImg.getAttribute('alt'), 'Traveller portrait');
+  assert.equal(findAll(sheet.element, (n) => n.classList.contains('worlds-ornament-divider')).length, 1);
+
+  // Omitting portrait hides the portrait container cleanly.
+  sheet.show({
+    name: 'Traveller',
+    vitals: [],
+    attributes: [],
+    derived: [],
+    gear: [],
+    effects: [],
+  });
+  assert.equal(portraitWrap.hidden, true);
+  assert.equal(portraitImg.getAttribute('src'), null);
+
+  // Restore full facts to test gear & stats assertions.
+  sheet.show({
+    name: 'Traveller',
+    subtitle: 'Old Village',
+    levelText: 'Day 1',
+    weight: '8.2 / 20 kg',
+    currency: '42 gp',
+    vitals: [
+      { id: 'hp', label: 'Health', value: 80, max: 100, tone: 'health', marker: 'Steady' },
+      { id: 'food', label: 'Food', value: 45, max: 100, tone: 'warn', marker: 'Peckish', tooltip: 'Eat bread or apples.' },
+    ],
+    attributes: [{ label: 'Strength', value: '12', mod: '+1', modTone: 'pos', tooltip: 'Base 11 + Coat bonus 1' }],
+    derived: [{ label: 'Armour', value: '6', tooltip: 'Wool coat (6)' }],
+    gear: [
+      { id: 'body', slotLabel: 'Body', itemName: 'Wool coat', summary: 'Armour 6' },
+      { id: 'right-hand', slotLabel: 'Right hand', itemName: null },
+    ],
+    effects: [
+      { id: 'cold', name: 'Chilled', kind: 'ailment', duration: '12m', note: 'Slows recovery.', remedy: 'Warm by a hearth.' },
+    ],
+  });
+
   assert.equal(findAll(sheet.element, (n) => n.classList.contains('worlds-character__vital')).length, 2);
   assert.equal(findAll(sheet.element, (n) => n.classList.contains('worlds-character__gear-slot')).length, 2);
   assert.equal(findAll(sheet.element, (n) => n.classList.contains('worlds-character__effect')).length, 1);

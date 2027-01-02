@@ -28,8 +28,11 @@ export type CursorState =
   | 'invalid';
 
 export interface CursorArt {
-  /** Inline SVG markup (`<svg ...>...</svg>`) or image URL. */
+  /** Inline SVG markup (`<svg ...>...</svg>`). */
   readonly svg?: string;
+  /** Raster or vector image URL (e.g. painted PNG cursor). Takes precedence over `svg` when set. */
+  readonly imageUrl?: string;
+  /** Alias for `imageUrl`, kept for backward compatibility. */
   readonly url?: string;
   /** Hotspot offset in px inside the rendered cursor square (defaults to `[0, 0]`). */
   readonly hotspot?: readonly [number, number];
@@ -63,6 +66,7 @@ export interface MountedCursor extends CursorOverridePort {
   setVisible(visible: boolean): void;
   setState(state: CursorState): void;
   setArt(overrides: Partial<Record<CursorState, CursorArt>>): void;
+  setArt(state: CursorState, art: CursorArt): void;
   /** Clears all transient overrides and restores default state cleanly. */
   reset(): void;
   dispose(): void;
@@ -220,6 +224,8 @@ export function detectCursorState(target: EventTarget | null): CursorState {
         inferred = 'grab';
       } else if (cur.classList?.contains('place') && !cur.classList?.contains('empty')) {
         inferred = 'grab';
+      } else if (cur.getAttribute?.('role') === 'slider' || cur.classList?.contains('worlds-slider')) {
+        inferred = 'grab';
       } else if (tag === 'TEXTAREA') {
         inferred = 'text';
       } else if (tag === 'INPUT') {
@@ -308,14 +314,19 @@ export function mountCursor(root: HTMLElement, options: CursorOptions = {}): Mou
     const size = art.size ?? 30;
     artHost.style.width = `${size}px`;
     artHost.style.height = `${size}px`;
-    if (art.url) {
+    const imgSrc = art.imageUrl ?? art.url;
+    if (imgSrc) {
       const img = doc.createElement('img');
-      img.src = art.url;
+      img.src = imgSrc;
+      img.setAttribute('src', imgSrc);
       img.alt = '';
+      img.setAttribute('alt', '');
       img.draggable = false;
+      img.setAttribute('draggable', 'false');
       Object.assign(img.style, { width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
       artHost.replaceChildren(img);
     } else {
+      artHost.replaceChildren();
       artHost.innerHTML = art.svg ?? DEFAULT_CURSOR_ART.default.svg ?? '';
     }
     element.setAttribute('data-cursor-state', currentState);
@@ -449,8 +460,15 @@ export function mountCursor(root: HTMLElement, options: CursorOptions = {}): Mou
       }
       resolveState();
     },
-    setArt(custom) {
-      artMap = { ...artMap, ...custom };
+    setArt(
+      first: Partial<Record<CursorState, CursorArt>> | CursorState,
+      second?: CursorArt,
+    ) {
+      if (typeof first === 'string') {
+        if (second) artMap = { ...artMap, [first]: second };
+      } else {
+        artMap = { ...artMap, ...first };
+      }
       artVersion++;
       renderArt();
       if (!element.hidden) renderPosition();

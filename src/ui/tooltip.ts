@@ -93,7 +93,7 @@ export function mountTooltips(root: HTMLElement, options: TooltipOptions = {}): 
   const owner = (event: Event): Element | null => {
     const raw = event.target as (Element & { closest?: (sel: string) => Element | null }) | null;
     const target = raw && typeof raw.closest === 'function' ? raw.closest(selector) : null;
-    return target !== null && root.contains(target) ? target : null;
+    return target !== null && (typeof root.contains === 'function' ? root.contains(target) : true) ? target : null;
   };
 
   const onOver = (event: Event): void => {
@@ -104,7 +104,7 @@ export function mountTooltips(root: HTMLElement, options: TooltipOptions = {}): 
   const onOut = (event: Event): void => {
     const target = owner(event);
     const next = (event as PointerEvent | FocusEvent).relatedTarget as Node | null;
-    if (target !== null && !target.contains(next)) hide(target);
+    if (target !== null && !(typeof target.contains === 'function' && target.contains(next))) hide(target);
   };
 
   const onLeave = (): void => hide(null);
@@ -119,14 +119,14 @@ export function mountTooltips(root: HTMLElement, options: TooltipOptions = {}): 
     element: tip,
     hide: () => hide(null),
     dispose() {
-      root.removeEventListener('pointerover', onOver);
-      root.removeEventListener('pointerout', onOut);
-      root.removeEventListener('focusin', onOver);
-      root.removeEventListener('focusout', onOut);
-      view?.removeEventListener('blur', onLeave);
+      root.removeEventListener?.('pointerover', onOver);
+      root.removeEventListener?.('pointerout', onOut);
+      root.removeEventListener?.('focusin', onOver);
+      root.removeEventListener?.('focusout', onOut);
+      view?.removeEventListener?.('blur', onLeave);
       watch?.disconnect();
       gone?.disconnect();
-      tip.remove();
+      if (tip.parentElement) tip.remove();
     },
   };
 }

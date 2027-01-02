@@ -68,3 +68,48 @@ test('mountCursor hides OS cursor, tracks via translate3d, detects semantic stat
   cursor.dispose();
   assert.equal(document.documentElement.classList.contains('worlds-cursor-active'), false);
 });
+
+test('mountCursor renders raster imageUrl cursors, supports setArt(state, art) and setArt(map), and detects custom sliders', () => {
+  const { document, body: root } = createDom();
+  const cursor = mountCursor(root, {
+    art: {
+      default: { imageUrl: '/art/cursor-default.png', hotspot: [6, 4], size: 36 },
+    },
+  });
+
+  document._dispatch(root, makeEvent('pointermove', { clientX: 50, clientY: 60, buttons: 0 }));
+  const artHost = cursor.element.children[0];
+  assert.equal(artHost.style.width, '36px');
+  assert.equal(artHost.style.height, '36px');
+  assert.equal(artHost.children.length, 1);
+  const img = artHost.children[0];
+  assert.equal(img.tagName, 'IMG');
+  assert.equal(img.getAttribute('src'), '/art/cursor-default.png');
+  assert.equal(img.getAttribute('draggable'), 'false');
+  assert.equal(img.getAttribute('alt'), '');
+  assert.equal(img.style.width, '100%');
+  assert.equal(img.style.height, '100%');
+  assert.equal(img.style.display, 'block');
+  assert.equal(img.style.pointerEvents, 'none');
+  assert.equal(cursor.element.style.transform, 'translate3d(44.0px, 56.0px, 0)');
+
+  // 2-arg setArt(state, art) switches to another raster PNG cursor cleanly.
+  cursor.setArt('default', { imageUrl: '/art/cursor-brass.png', hotspot: [2, 2], size: 32 });
+  assert.equal(artHost.children[0].getAttribute('src'), '/art/cursor-brass.png');
+  assert.equal(artHost.style.width, '32px');
+
+  // Switching back to SVG art clears the <img> child and renders SVG markup.
+  cursor.setArt('default', { svg: '<svg viewBox="0 0 16 16"></svg>', hotspot: [1, 1], size: 28 });
+  assert.equal(artHost.children.length, 0);
+  assert.equal(artHost.innerHTML, '<svg viewBox="0 0 16 16"></svg>');
+
+  // Custom [role="slider"] maps to grab cursor, disabled maps to disabled.
+  const slider = document.createElement('div');
+  slider.setAttribute('role', 'slider');
+  root.append(slider);
+  assert.equal(detectCursorState(slider), 'grab');
+  slider.setAttribute('aria-disabled', 'true');
+  assert.equal(detectCursorState(slider), 'disabled');
+
+  cursor.dispose();
+});

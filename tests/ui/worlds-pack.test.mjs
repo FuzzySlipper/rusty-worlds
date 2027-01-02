@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountPack } from '../../local/ui/worlds-pack.js';
+import { createDom, makeEvent } from './controls-dom.mjs';
 
 /** As much of a browser's page as the pack touches. */
 class Part {
@@ -380,4 +381,50 @@ test('back() steps back once when open and returns false when closed', () => {
   assert.deepEqual(take(), [{ act: 'back' }]);
   pack.show(null);
   assert.equal(pack.back(), false);
+});
+
+test('compactGrid and showMarks: false enable unnumbered square sockets with rich auto-tooltips', () => {
+  const { document, body: root } = createDom({ innerWidth: 1024, innerHeight: 768 });
+  const pack = mountPack(root, { ask: () => {}, compactGrid: true, showMarks: false });
+  assert.equal(pack.element.classList.contains('is-compact-grid'), true);
+  assert.equal(pack.element.classList.contains('no-marks'), true);
+
+  const mine = {
+    ...own(
+      { ...thing('bread', 3, 'Warm rye loaf'), rarity: 'common' },
+      { ...thing('dagger', 1, 'Sharp steel'), tooltip: 'Custom tooltip text', rarity: 'rare' },
+      null,
+    ),
+    columns: 4,
+    marks: ['1', '2', '3'],
+  };
+  pack.show(facts({ own: mine }));
+
+  const ownSide = pack.element.querySelectorAll('.side')[1];
+  const ownPlacesEl = ownSide.querySelector('.places');
+  assert.equal(ownPlacesEl.style.gridTemplateColumns, 'repeat(4, var(--worlds-pack-slot-size, 54px))');
+
+  const cells = ownSide.querySelectorAll('.place');
+  // Marks are blank & hidden when showMarks is false.
+  for (const cell of cells) {
+    const mark = cell.querySelector('.mark');
+    assert.equal(mark.textContent, '');
+    assert.equal(mark.hidden, true);
+  }
+
+  // Occupied cells auto-build rich data-tooltip when tooltip is omitted, and preserve explicit tooltip.
+  assert.equal(cells[0].getAttribute('data-tooltip'), 'bread ×3\nWarm rye loaf');
+  assert.equal(cells[1].getAttribute('data-tooltip'), 'Custom tooltip text');
+  assert.equal(cells[2].getAttribute('data-tooltip'), null);
+
+  // Built-in mountTooltips renders a live tooltip on pointerover and cleans up on dispose().
+  cells[0].box = { left: 100, top: 100, width: 54, height: 54, right: 154, bottom: 154 };
+  document._dispatch(cells[0], makeEvent('pointerover', { bubbles: true }));
+  const tip = pack.element.querySelector('.worlds-tooltip');
+  assert.ok(tip);
+  assert.equal(tip.hidden, false);
+  assert.equal(tip.textContent, 'bread ×3\nWarm rye loaf');
+
+  pack.dispose();
+  assert.equal(tip.parentElement, null);
 });

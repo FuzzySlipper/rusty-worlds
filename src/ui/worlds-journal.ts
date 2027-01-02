@@ -258,6 +258,9 @@ export function mountJournal(root: HTMLElement, options: JournalOptions): Mounte
   const back = button('back', head, labels.back, () => ask('back'));
   button('close', head, labels.close, () => ask('close'));
 
+  const divider = make('div', 'worlds-ornament-divider', panel);
+  divider.setAttribute('aria-hidden', 'true');
+
   // Optional Quest Journal tabs & pane (only shown when facts.quests is supplied).
   const modeTabs = make('div', 'mode-tabs', panel);
   modeTabs.setAttribute('role', 'tablist');

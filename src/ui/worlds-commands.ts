@@ -136,6 +136,9 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   Object.assign(element.style, { position: 'fixed', inset: '0', pointerEvents: 'auto', touchAction: 'none', userSelect: 'none' });
   const ring = make('div', 'ring', element);
   ring.style.pointerEvents = 'auto';
+  const ringBezel = make('div', 'ring-bezel', ring);
+  ringBezel.setAttribute('aria-hidden', 'true');
+  Object.assign(ringBezel.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const wedgeSvg = options.useWedges ? document.createElementNS(SVG_NS, 'svg') : null;
   if (wedgeSvg) {
@@ -145,6 +148,13 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     ring.append(wedgeSvg);
   }
   const wedgePaths: SVGPathElement[] = [];
+  const ringPointer = make('div', 'ring-pointer', ring);
+  ringPointer.setAttribute('aria-hidden', 'true');
+  ringPointer.hidden = true;
+  Object.assign(ringPointer.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
+  const ringMedallion = make('div', 'ring-medallion', ring);
+  ringMedallion.setAttribute('aria-hidden', 'true');
+  Object.assign(ringMedallion.style, { position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', pointerEvents: 'none' });
   const middle = make('div', 'middle', ring);
   Object.assign(middle.style, { position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' });
   const title = make('h2', 'title', middle);
@@ -404,7 +414,16 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     const large = a1 - a0 > Math.PI ? 1 : 0;
     return `M ${ox0.toFixed(2)} ${oy0.toFixed(2)} A ${outerR} ${outerR} 0 ${large} 1 ${ox1.toFixed(2)} ${oy1.toFixed(2)} L ${ix1.toFixed(2)} ${iy1.toFixed(2)} A ${innerR} ${innerR} 0 ${large} 0 ${ix0.toFixed(2)} ${iy0.toFixed(2)} Z`;
   };
-  const syncWedges = (now: CommandsFacts): void => {
+  let lastWedgeCount = -1;
+  let paintRev = 0;
+  let paintRaf = 0;
+  const cancelWedgeRepaint = (): void => {
+    if (paintRaf !== 0 && typeof view?.cancelAnimationFrame === 'function') {
+      view.cancelAnimationFrame(paintRaf);
+    }
+    paintRaf = 0;
+  };
+  const syncWedges = (now: CommandsFacts, justOpened: boolean): void => {
     if (!wedgeSvg) return;
     const count = now.lines.length;
     while (wedgePaths.length > count) wedgePaths.pop()!.remove();
@@ -425,6 +444,29 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
         if (item.minded) classes.push('minded');
       }
       path.setAttribute('class', classes.join(' '));
+    }
+    const needsRepaint = justOpened || count !== lastWedgeCount;
+    lastWedgeCount = count;
+    if (needsRepaint) {
+      // Servo 0.7.0 can skip painting freshly shown SVG paths until a layer/attribute change occurs.
+      paintRev++;
+      wedgeSvg.setAttribute('viewBox', '-100 -100 200 200');
+      wedgeSvg.setAttribute('data-paint-rev', String(paintRev));
+      cancelWedgeRepaint();
+      wedgeSvg.style.opacity = '0.999';
+      wedgeSvg.style.transform = 'translateZ(0)';
+      if (typeof view?.requestAnimationFrame === 'function') {
+        paintRaf = view.requestAnimationFrame(() => {
+          paintRaf = 0;
+          if (!facts) return;
+          wedgeSvg.style.opacity = '1';
+          wedgeSvg.style.transform = '';
+          wedgeSvg.setAttribute('viewBox', '-100 -100 200 200');
+        });
+      } else {
+        wedgeSvg.style.opacity = '1';
+        wedgeSvg.style.transform = '';
+      }
     }
   };
 
@@ -808,6 +850,12 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       const was = facts;
       facts = now;
       if (!now) {
+        cancelWedgeRepaint();
+        lastWedgeCount = -1;
+        ringPointer.hidden = true;
+        ringPointer.style.transform = '';
+        ringPointer.style.removeProperty?.('--radial-angle');
+        ring.style.removeProperty?.('--radial-angle');
         if (was) {
           release();
           clearKeyHold();
@@ -904,11 +952,24 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
         line.element.classList.toggle('holding', holdingNow);
         line.element.setAttribute('aria-selected', String(index === now.pointed));
       });
+      if (now.pointed >= 0 && now.lines.length > 0 && now.lines[now.pointed] !== null && num === null) {
+        const angleDeg = (now.pointed / now.lines.length) * 360;
+        const angleCss = `${angleDeg.toFixed(2)}deg`;
+        ringPointer.hidden = false;
+        ringPointer.style.transform = `rotate(${angleCss})`;
+        ringPointer.style.setProperty?.('--radial-angle', angleCss);
+        ring.style.setProperty?.('--radial-angle', angleCss);
+      } else {
+        ringPointer.hidden = true;
+        ringPointer.style.transform = '';
+        ringPointer.style.removeProperty?.('--radial-angle');
+        ring.style.removeProperty?.('--radial-angle');
+      }
       if (!was) {
         element.hidden = false;
         options.opened?.(true);
       }
-      syncWedges(now);
+      syncWedges(now, !was);
       placeLines();
     },
     back() {
@@ -919,6 +980,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     },
     dispose() {
       cancel();
+      cancelWedgeRepaint();
       setTyping(false);
       document.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('keyup', onKeyUp, true);

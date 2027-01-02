@@ -2,6 +2,7 @@ import { keepPart } from './worlds-kept.js';
 import { makePicture, type ShownPicture } from './worlds-pictures.js';
 import type { CursorOverridePort } from './worlds-cursor.js';
 import { createStepper, type Stepper } from './stepper.js';
+import { mountTooltips } from './tooltip.js';
 
 /** What `RustyWorlds.Presentation.PackPage` publishes of one side. */
 export interface PackSideFacts {
@@ -129,6 +130,10 @@ export interface PackOptions {
   readonly enableSplitDialog?: boolean;
   /** Optional callback invoked when the player confirms a custom split amount (falls back to half-pick if omitted). */
   readonly onSplitConfirm?: (request: { readonly own: boolean; readonly place: number; readonly key: string; readonly count: number }) => void;
+  /** Enables compact uniform square icon sockets for grid views (`.is-compact-grid`). */
+  readonly compactGrid?: boolean;
+  /** Whether grid cells show corner mark numbers (`1`, `2`, ...). Defaults to `true`. */
+  readonly showMarks?: boolean;
   readonly labels?: Partial<PackLabels>;
 }
 
@@ -243,7 +248,11 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
 
   // It covers the window, so that a click beside the pack isn't one in the game.
   const inside = options.inside === true;
+  const compactGrid = options.compactGrid === true;
+  const showMarks = options.showMarks !== false;
   const element = make('div', inside ? 'worlds-pack inside' : 'worlds-pack');
+  if (compactGrid) element.classList.add('is-compact-grid');
+  if (!showMarks) element.classList.add('no-marks');
   element.setAttribute('role', inside ? 'group' : 'dialog');
   element.hidden = true;
   Object.assign(element.style, { pointerEvents: 'auto', touchAction: 'none', userSelect: 'none' });
@@ -381,6 +390,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     splitStepper.input.focus?.({ preventScroll: true });
   };
   root.append(element);
+  const tooltips = mountTooltips(element);
 
   const wornAt = (target: EventTarget | null): number => {
     for (let one = target as HTMLElement | null; one && one !== element; one = one.parentElement) {
@@ -504,6 +514,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     if (!pressed.drags) {
       if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < DRAGS_AFTER || pressed.at.key === null || facts?.carried) return;
       pressed.drags = true;
+      tooltips.hide();
       element.classList.add('is-dragging');
       setDragCursor('grabbing');
       options.onDragState?.(true);
@@ -594,7 +605,9 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     set(cell.count, there && there.count > 0 ? String(there.count) : '');
     // Where they are with something in hand that can't lie there, the place itself says why.
     const says = chosen && whyNot && !carried;
-    set(cell.mark, mark);
+    const shownMark = showMarks ? mark : '';
+    set(cell.mark, shownMark);
+    cell.mark.hidden = !showMarks || shownMark === '';
     set(cell.about, says ? whyNot : (there?.about ?? ''));
     cell.about.classList.toggle('why', Boolean(says));
     if (chosen && !cell.element.classList.contains('chosen')) cell.element.scrollIntoView?.({ block: 'nearest' });
@@ -606,7 +619,12 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     cell.element.classList.toggle('cannot', whyNot !== undefined && whyNot !== '');
     cell.element.setAttribute('aria-selected', String(chosen));
     cell.element.title = whyNot ?? '';
-    const tipText = says ? whyNot : (there?.tooltip ?? (whyNot && !carried ? whyNot : ''));
+    const autoTooltip = there
+      ? `${there.text}${there.count > 1 ? ` ×${there.count}` : ''}${there.about ? `\n${there.about}` : ''}`
+      : '';
+    const tipText = says
+      ? whyNot
+      : (there?.tooltip || (whyNot && !carried ? whyNot : autoTooltip));
     if (tipText) cell.element.setAttribute('data-tooltip', tipText);
     else cell.element.removeAttribute('data-tooltip');
     if (there?.rarity) cell.element.setAttribute('data-rarity', there.rarity);
@@ -659,7 +677,9 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     its.sort.hidden = !now.hasPlaces;
     set(its.sort, now.sort || labels.sort);
     its.element.classList.toggle('list', !now.hasPlaces);
-    its.places.style.gridTemplateColumns = `repeat(${now.columns}, minmax(0, 1fr))`;
+    its.places.style.gridTemplateColumns = compactGrid && now.hasPlaces
+      ? `repeat(${now.columns}, var(--worlds-pack-slot-size, 54px))`
+      : `repeat(${now.columns}, minmax(0, 1fr))`;
     while (its.cells.length > now.places.length) its.cells.pop()!.element.remove();
     now.places.forEach((there, place) => {
       let cell = its.cells[place];
@@ -712,6 +732,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
         facts = holding = null;
         kept.forget();
         closeSplit();
+        tooltips.hide();
         if (was) {
           // The game has let go of it already.
           release();
@@ -776,6 +797,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     dispose() {
       closeSplit();
       splitStepper.dispose();
+      tooltips.dispose();
       release();
       document.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('visibilitychange', onVisibility);
