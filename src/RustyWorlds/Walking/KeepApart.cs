@@ -108,18 +108,20 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     // waited there held on that side.
     private readonly Dictionary<ulong, Flank> sides = [];
 
-    // The spot each crowded walker keeps to, how long it has, when it last asked for a step, and whether it has settled.
+    // The spot each crowded walker keeps to, its goal, how long it has kept there, when it last asked for a step,
+    // whether it has settled, and how long it may still squeeze past a mutual blocker when trapped.
     private readonly Dictionary<ulong, Spot> spots = [];
 
     private readonly record struct Flank(float Side, float Held);
-    private readonly record struct Spot(Vector3 At, float Seconds, ulong Asked, bool Settled);
+    private readonly record struct Spot(Vector3 At, Vector3 Goal, Vector3 Forward, float Seconds, ulong Asked, bool Settled, float Squeeze);
 
     /// <summary>Everything about one walker's step that its tries share.</summary>
-    private readonly ref struct Press(Walker own, WalkWay way, ReadOnlySpan<Walker> nearer, ReadOnlySpan<Walker> others, Vector3 ahead, float stride, float most, float inWall, bool nearWall, bool byWall)
+    private readonly ref struct Press(Walker own, WalkWay way, ReadOnlySpan<Walker> nearer, ReadOnlySpan<Walker> others, int yielding, Vector3 ahead, float stride, float most, float inWall, bool nearWall, bool byWall)
     {
         internal readonly Walker Own = own;
         internal readonly WalkWay Way = way;
         internal readonly ReadOnlySpan<Walker> Nearer = nearer, Others = others;
+        internal readonly int Yielding = yielding;
         internal readonly Vector3 Ahead = ahead;
         internal readonly float Stride = stride, Most = most, InWall = inWall, Span = Bodies.Planar(ahead - way.Floor);
         internal readonly bool NearWall = nearWall, ByWall = byWall;
@@ -149,24 +151,30 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
         Vector3 toward = (ahead - from) with { Y = 0f };
         if (toward.LengthSquared() < .000001f || stride < .000001f) return new(waypoint, Facing.Yaw(waypoint - from, walker.Yaw), Held: false);
         float yaw = Facing.Yaw(toward);
-        int split = GiveWayFirst(walker.Id, way.Goal, Bodies.Planar(way.Goal - from), count);
-        Press press = new(walker, way, about[..split], about[split..], ahead, stride, most, inWall, nearWall, byWall);
+        Vector3 forward = Vector3.Normalize(toward), right = new(forward.Z, 0f, -forward.X);
+        bool hadSpot = spots.TryGetValue(walker.Id, out Spot last);
+        float squeeze = hadSpot ? MathF.Max(0f, last.Squeeze - way.Seconds) : 0f;
+        (int split, int yieldEnd, int active, bool yieldingMutual, bool hasMutual) = GiveWayFirst(walker.Id, from, way.Goal, forward, Bodies.Planar(way.Goal - from), way.Step, count, squeeze > 0f);
+        Press press = new(walker, way, about[..split], about[split..active], yieldEnd - split, ahead, stride, most, inWall, nearWall, byWall);
         // A walker wedged between others steps in, finds itself too near, steps out and in again, all on one spot, most of
         // all one the game pushes, which never stops quite where it is told. Once those holding it have arrived or settled
         // it settles too, and stands until the way ahead opens or someone is right up against it. Behind one still trying,
         // as at a doorway, it goes on trying, or it would stand in that one's way.
-        Spot spot = spots.TryGetValue(walker.Id, out Spot last) && Bodies.Planar(from - last.At) <= SettledWithin
-            ? last with { Seconds = last.Seconds + way.Seconds, Asked = way.Step } : new(from, 0f, way.Step, false);
+        Spot spot = hadSpot && Bodies.Planar(from - last.At) <= SettledWithin
+            ? last with { Goal = way.Goal, Forward = forward, Seconds = last.Seconds + way.Seconds, Asked = way.Step, Squeeze = squeeze }
+            : new(from, way.Goal, forward, 0f, way.Step, false, squeeze);
         spot = spot with { Settled = split > 0 && spot.Seconds >= SettledAfter && !HeldByOneTrying(press) };
+        if (hasMutual && !spot.Settled && spot.Seconds >= 2f * tuning.PatienceSeconds && spot.Squeeze <= 0f)
+            spot = spot with { Squeeze = 3f * tuning.PatienceSeconds };
         spots[walker.Id] = spot;
         bool easing = Push(walker, press.Nearer, from).Length() > (spot.Settled ? tuning.Gap : Slack);
-        Vector3 forward = Vector3.Normalize(toward), right = new(forward.Z, 0f, -forward.X);
         // Straight on first, slid around what is in its way. Held there, it goes around to the side it went before, or
         // that the slide leant to, then the other (a turn of positive angle about the up axis leans to the right).
         (Vector3 straight, float nearing) = Stepped(press, forward, ground);
         float leant = Vector3.Dot(straight - from, right) / stride;
         bool open = nearing >= stride * StraightProgress;
-        if ((easing || open) && Free(press, straight, ground)) return Taken(press, straight, leant, yaw);
+        bool retreat = easing && nearing < 0f && yieldingMutual;
+        if ((open || easing && !retreat) && Free(press, straight, ground)) return Taken(press, straight, leant, yaw);
         if (spot.Settled && !open) return new(from, yaw, Held: true);
         // Beside a doorway its middle sees past the post its shoulder meets. It goes along such a wall, the way it leans.
         if (press.NearWall && ground.Along(walker.Body, from + forward * stride, forward, press.InWall) is Vector3 along)
@@ -175,15 +183,22 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
             if (gained >= -stride * FlankGiveBack && Free(press, beside, ground)) return Taken(press, beside, Vector3.Dot(beside - from, right) / stride, yaw);
         }
         bool keeps = sides.TryGetValue(walker.Id, out Flank kept);
+        // Head-on walkers keep to their own right so they pass on opposite sides instead of mirroring each other.
         float side = keeps ? kept.Held >= tuning.PatienceSeconds ? -kept.Side : kept.Side
             : MathF.Abs(leant) > LeastProgress ? MathF.Sign(leant)
+            : hasMutual ? 1f
             : walker.Id % 2 == 0 ? 1f : -1f;
-        for (int tries = keeps ? 1 : 2; tries > 0; tries--, side = -side)
+        for (int tries = keeps && !retreat ? 1 : 2; tries > 0; tries--, side = -side)
             for (float angle = FirstFlank; angle <= LastFlank; angle += LastFlank - FirstFlank)
             {
                 (Vector3 around, float gained) = Stepped(press, Vector3.Transform(forward, Quaternion.CreateFromAxisAngle(Vector3.UnitY, angle * side)), ground);
-                if (gained >= -stride * FlankGiveBack && Free(press, around, ground)) return Taken(press, around, side, yaw);
+                if (retreat
+                    ? gained >= nearing && MathF.Abs(Vector3.Dot(around - from, right)) > stride * LeastProgress && Free(press, around, ground)
+                    : gained >= -stride * FlankGiveBack && Free(press, around, ground))
+                    return Taken(press, around, side, yaw);
             }
+        // A yielding walker boxed in by a narrow doorway cannot flank sideways yet; ease straight back out of the opening first.
+        if (retreat && Free(press, straight, ground)) return Taken(press, straight, leant, yaw);
         // Held on every side it tried: it waits, keeping its side until it has waited long enough to try the other.
         sides[walker.Id] = keeps && kept.Held < tuning.PatienceSeconds ? kept with { Held = kept.Held + way.Seconds } : new(side, 0f);
         return new(from, yaw, Held: true);
@@ -198,7 +213,7 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     public void MoveOrigin(Vector3 by)
     {
         // Giving a key it has another value doesn't stop the going through.
-        foreach ((ulong walker, Spot spot) in spots) spots[walker] = spot with { At = spot.At + by };
+        foreach ((ulong walker, Spot spot) in spots) spots[walker] = spot with { At = spot.At + by, Goal = spot.Goal + by };
     }
 
     /// <summary>Gathers those whose rooms a step could come near, and says how many they are.</summary>
@@ -219,20 +234,81 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
         return count;
     }
 
-    /// <summary>Puts those nearer the goal than the walker first, and says how many they are.</summary>
-    private int GiveWayFirst(ulong own, Vector3 goal, float mine, int count)
+    /// <summary>
+    /// Partitions <see cref="near"/> into: bodies <paramref name="own"/> gives way to (<c>[0..split)</c>),
+    /// mutual head-on walkers yielding to <paramref name="own"/> (<c>[split..yieldEnd)</c>), and ordinary others
+    /// (<c>[yieldEnd..active)</c>). When <paramref name="squeezing"/> is true, mutual blockers are excluded past <c>active</c>.
+    /// </summary>
+    private (int Split, int YieldEnd, int Active, bool YieldingMutual, bool HasMutual) GiveWayFirst(ulong own, Vector3 from, Vector3 goal, Vector3 forward, float mine, ulong step, int count, bool squeezing)
     {
-        int split = 0;
-        for (int i = 0; i < count; i++)
+        int split = 0, active = count;
+        bool yieldingMutual = false, hasMutual = false;
+        // First pass: place bodies own gives way to in [0..split), and drop opposing blockers when squeezing.
+        for (int i = 0; i < active;)
         {
-            float theirs = Bodies.Planar(goal - near[i].Feet);
-            if (theirs < mine || theirs == mine && near[i].Id < own)
+            Walker other = near[i];
+            float theirs = Bodies.Planar(goal - other.Feet);
+            bool givesWay = theirs < mine || theirs == mine && other.Id < own;
+            bool mutual = IsOpposing(own, from, goal, forward, other, step, givesWay);
+            if (mutual)
+            {
+                hasMutual = true;
+                if (squeezing)
+                {
+                    near[i] = near[--active];
+                    continue;
+                }
+                if (own < other.Id)
+                {
+                    // Own wins right-of-way: keep other out of Nearer (classified as yielding below).
+                    i++;
+                    continue;
+                }
+                // Own yields right-of-way: keep other in Nearer so easing backs own cleanly out of the opening.
+                yieldingMutual = true;
+                (near[split], near[i]) = (near[i], near[split]);
+                split++;
+                i++;
+                continue;
+            }
+            if (givesWay)
             {
                 (near[split], near[i]) = (near[i], near[split]);
                 split++;
             }
+            i++;
         }
-        return split;
+        // Second pass over [split..active): put yielding opposing walkers right after split so Stepped can close into their gap.
+        int yieldEnd = split;
+        if (hasMutual && !squeezing)
+        {
+            for (int i = split; i < active; i++)
+            {
+                Walker other = near[i];
+                float theirs = Bodies.Planar(goal - other.Feet);
+                bool givesWay = theirs < mine || theirs == mine && other.Id < own;
+                if (own < other.Id && IsOpposing(own, from, goal, forward, other, step, givesWay))
+                {
+                    (near[yieldEnd], near[i]) = (near[i], near[yieldEnd]);
+                    yieldEnd++;
+                }
+            }
+        }
+        return (split, yieldEnd, active, yieldingMutual, hasMutual);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="other"/> is an active walker with a different goal meeting <paramref name="own"/> head-on
+    /// (either mutual give-way or heading in opposing directions while standing ahead of <paramref name="own"/>).
+    /// </summary>
+    private bool IsOpposing(ulong own, Vector3 from, Vector3 goal, Vector3 forward, in Walker other, ulong step, bool givesWay)
+    {
+        if (!spots.TryGetValue(other.Id, out Spot theirs) || step - theirs.Asked > AskedWithin) return false;
+        if (Bodies.Planar(goal - theirs.Goal) <= 1f) return false;
+        float theirMine = Bodies.Planar(theirs.Goal - other.Feet), theirTheirs = Bodies.Planar(theirs.Goal - from);
+        if (givesWay && (theirTheirs < theirMine || theirTheirs == theirMine && own < other.Id)) return true;
+        return Vector3.Dot(forward, theirs.Forward) < -.25f
+            && (givesWay || Vector3.Dot((other.Feet - from) with { Y = 0f }, forward) > 0f);
     }
 
     /// <summary>
@@ -243,10 +319,13 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     {
         Vector3 from = press.Way.Floor, start = from + heads * press.Stride, step = start;
         for (int pass = 0; pass < Passes; pass++) step += Push(press.Own, press.Nearer, step);
-        foreach (ref readonly Walker other in press.Others)
+        for (int i = 0; i < press.Others.Length; i++)
         {
+            ref readonly Walker other = ref press.Others[i];
             Vector3 apart = (step - other.Feet) with { Y = 0f };
-            float keep = MathF.Min(press.ByWall ? Contact(press.Own, other) : Room(press.Own, other), Bodies.Planar(from - other.Feet)), distance = apart.Length();
+            float bound = i < press.Yielding ? Contact(press.Own, other) + tuning.Gap * .5f
+                : press.ByWall ? Contact(press.Own, other) : Room(press.Own, other);
+            float keep = MathF.Min(bound, Bodies.Planar(from - other.Feet)), distance = apart.Length();
             if (press.Own.MeetsHeight(other) && distance < keep && distance > .0001f) step += apart / distance * (keep - distance);
         }
         step = Bounded(press, from, step, ground);
@@ -279,11 +358,14 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     {
         Vector3 push = Vector3.Zero;
         float max = 0f;
-        foreach (ref readonly Walker other in press.Others)
+        for (int i = 0; i < press.Others.Length; i++)
         {
+            ref readonly Walker other = ref press.Others[i];
             if (!press.Own.MeetsHeight(other)) continue;
             Vector3 apart = (point - other.Feet) with { Y = 0f };
-            float keep = MathF.Min(press.ByWall ? Contact(press.Own, other) : Room(press.Own, other), Bodies.Planar(from - other.Feet)), distance = apart.Length();
+            float bound = i < press.Yielding ? Contact(press.Own, other) + tuning.Gap * .5f
+                : press.ByWall ? Contact(press.Own, other) : Room(press.Own, other);
+            float keep = MathF.Min(bound, Bodies.Planar(from - other.Feet)), distance = apart.Length();
             if (distance >= keep) continue;
             float overlap = keep - distance;
             if (overlap > max) max = overlap;
